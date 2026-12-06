@@ -6,13 +6,26 @@
 # stage (condition="preferred_label=ci_red"); every other failure (gh/glab missing or logged
 # out, API error, timeout of the node) has no label and ends the run with its FAIL line.
 # Without CI (no checks or pipeline within about a minute) the step counts as green; a missing or
-# logged-out gh/glab and API errors fail with a FAIL line instead. GitLab pipelines that are
+# logged-out gh/glab fails with a FAIL line instead, and so do API errors once their retries are used up. GitLab pipelines that are
 # skipped or wait for a manual job count as done.
+# A read error of the forge API (e.g. "GraphQL: Something went wrong") is retried a few times in a
+# row before the step fails, so a short hiccup of GitHub or GitLab does not end the run; a
+# successful read starts the count again, so hiccups spread over a long CI wait do not add up.
 # Limit the wait with timeout on the node, e.g. timeout="60m". PI_BOARD_CI_POLL: seconds between
-# polls (default 15), PI_BOARD_CI_APPEAR: polls of 5 s to wait for CI to show up (default 12).
+# polls (default 15), PI_BOARD_CI_APPEAR: polls of 5 s to wait for CI to show up (default 12),
+# PI_BOARD_CI_RETRIES: retries after read errors (default 3), PI_BOARD_CI_RETRY_WAIT: seconds
+# between them (default 10).
 branch=$PI_BOARD_BRANCH
 poll=${PI_BOARD_CI_POLL:-15}
 appear=${PI_BOARD_CI_APPEAR:-12}
+retries=${PI_BOARD_CI_RETRIES:-3}
+retry_wait=${PI_BOARD_CI_RETRY_WAIT:-10}
+# not a whole number: the default, instead of a broken comparison (and endless retries) later
+number() { case $1 in '' | *[!0-9]*) echo "$2" ;; *) echo "$1" ;; esac; }
+poll=$(number "$poll" 15)
+appear=$(number "$appear" 12)
+retries=$(number "$retries" 3)
+retry_wait=$(number "$retry_wait" 10)
 
 url=$(git remote get-url origin 2>/dev/null)
 forge=${PI_BOARD_FORGE:-}
@@ -36,6 +49,19 @@ red() {
   echo "FAIL: $1"
   echo '{"outcome":"failed","preferred_next_label":"ci_red"}'
   exit 1
+}
+# a read error of the forge API: wait and let the caller try again; after $retries in a row fail
+# without a label, so the run ends with the reason. Callers reset errors after a good read.
+errors=0
+read_error() {
+  errors=$((errors + 1))
+  if [ "$errors" -gt "$retries" ]; then
+    echo "$1"
+    if [ "$retries" = 1 ]; then echo "FAIL: $2 (after 1 retry)"; else echo "FAIL: $2 (after $retries retries)"; fi
+    exit 1
+  fi
+  echo "Read error, retry $errors of $retries in ${retry_wait}s: $(printf '%s\n' "$1" | head -n 1)"
+  sleep "$retry_wait"
 }
 case "$forge" in
   github) cli=gh ;;
@@ -62,10 +88,10 @@ if [ "$forge" = github ]; then
     code=$?
     if [ -n "$(printf '%s' "$out" | field name)" ]; then break; fi
     if [ "$code" -ne 0 ] && ! printf '%s' "$out" | grep -qi 'no checks reported'; then
-      echo "$out"
-      echo "FAIL: could not read the checks of $branch"
-      exit 1
+      read_error "$out" "could not read the checks of $branch"
+      continue
     fi
+    errors=0
     i=$((i + 1))
     if [ "$i" -gt "$appear" ]; then
       echo "No CI checks reported for $branch, nothing to wait for"
@@ -73,30 +99,29 @@ if [ "$forge" = github ]; then
     fi
     sleep 5
   done
-  if gh pr checks "$branch" --watch --interval "$poll" 2>&1; then
-    echo "CI green"
-    green
-  fi
   # --watch also fails on errors of gh itself (login expired, network, API). Only checks in the
-  # bucket fail or cancel count as a red CI (canceled as on GitLab); anything else ends the run
-  # without the ci_red label, so it does not reach the fix stage.
-  checks=$(gh pr checks "$branch" --json name,bucket 2>&1)
-  verdict=$(printf '%s' "$checks" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{j=null}if(!Array.isArray(j)){console.log("error");return}const b=j.map(c=>c&&c.bucket);console.log(b.some(x=>x==="fail"||x==="cancel")?"red":b.some(x=>x==="pending")?"pending":"green")})')
-  case "$verdict" in
-    green)
-      echo "CI green (all checks passed after gh pr checks --watch failed)"
+  # bucket fail or cancel count as a red CI (canceled as on GitLab). Checks still running or
+  # unreadable are a read error: watch again, and after the retries end the run without the
+  # ci_red label, so it does not reach the fix stage. The count starts afresh here; within this
+  # loop it adds up, since checks that keep running after each failed watch would retry forever.
+  errors=0
+  while :; do
+    if gh pr checks "$branch" --watch --interval "$poll" 2>&1; then
+      echo "CI green"
       green
-      ;;
-    pending)
-      echo "FAIL: gh pr checks --watch failed while checks of $branch are still running (see gh output above)"
-      exit 1
-      ;;
-    error)
-      echo "$checks"
-      echo "FAIL: gh pr checks --watch failed and the checks of $branch could not be read"
-      exit 1
-      ;;
-  esac
+    fi
+    checks=$(gh pr checks "$branch" --json name,bucket 2>&1)
+    verdict=$(printf '%s' "$checks" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{j=null}if(!Array.isArray(j)){console.log("error");return}const b=j.map(c=>c&&c.bucket);console.log(b.some(x=>x==="fail"||x==="cancel")?"red":b.some(x=>x==="pending")?"pending":"green")})')
+    case "$verdict" in
+      red) break ;;
+      green)
+        echo "CI green (all checks passed after gh pr checks --watch failed)"
+        green
+        ;;
+      pending) read_error "gh pr checks --watch stopped, checks still running" "gh pr checks --watch failed while checks of $branch are still running (see gh output above)" ;;
+      error) read_error "$checks" "gh pr checks --watch failed and the checks of $branch could not be read" ;;
+    esac
+  done
   run=$(gh run list --branch "$branch" --status failure --limit 1 --json databaseId 2>/dev/null | field databaseId)
   if [ -n "$run" ]; then
     echo "--- failed jobs of run $run (tail) ---"
@@ -109,10 +134,10 @@ else
     # -f: glab puts the fields into the query and encodes them (the branch contains a slash)
     # --method GET is required: with fields glab defaults to POST, which would start a pipeline
     if ! json=$(glab api "projects/:id/pipelines" --method GET -f ref="$branch" -f per_page=1 2>&1); then
-      echo "$json"
-      echo "FAIL: could not read the pipelines of $branch"
-      exit 1
+      read_error "$json" "could not read the pipelines of $branch"
+      continue
     fi
+    errors=0
     status=$(printf '%s' "$json" | field status)
     case "$status" in
       success | skipped)

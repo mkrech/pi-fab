@@ -342,9 +342,15 @@ export class WorkflowRunner {
         this.finishStage(stage, selection.status);
 
         if (!selection.next) {
-          const why = selection.status === "failed"
-            ? `"${node.id}" failed${result.outcome.failureReason ? `: ${result.outcome.failureReason}` : ""} (${selection.reason})`
-            : `No matching edge from "${node.id}" (${selection.reason})`;
+          // In a delivery as PR/MR (attached or the workflow's own, e.g. forge-pr): the stage and
+          // what went wrong, without the graph jargon ("no edge for failed") on either level
+          const why = selection.status !== "failed"
+            ? `No matching edge from "${node.id}" (${selection.reason})`
+            : this.deliveryHouseOf(node.id)
+              ? `${node.id}: ${result.summary || result.outcome.failureReason || "failed"}`
+              : this.isDeliveryHouse(node.id)
+                ? `Delivery as PR/MR failed: ${result.outcome.failureReason || "failed"}`
+                : `"${node.id}" failed${result.outcome.failureReason ? `: ${result.outcome.failureReason}` : ""} (${selection.reason})`;
           // Inside a sub-workflow the house node fails and the parent's edges decide
           const house = innermostHouse(node);
           if (!house) throw new Error(why);
@@ -408,6 +414,22 @@ export class WorkflowRunner {
     }
     this.state.status = "running";
     this.changed();
+  }
+
+  /** House node of the delivery as PR/MR that nodeId is a stage of, if any */
+  private deliveryHouseOf(nodeId: string): string | undefined {
+    for (const sub of this.workflow.subflows?.values() ?? []) {
+      if (this.isDeliveryHouse(sub.houseId) && nodeId.startsWith(`${sub.houseId}/`)) return sub.houseId;
+    }
+    return undefined;
+  }
+
+  /** Is nodeId the house node of a delivery as PR/MR (attached or the workflow's own)? */
+  private isDeliveryHouse(nodeId: string): boolean {
+    // the attached one counts whatever its file is called or marked
+    if (nodeId === this.workflow.delivery) return true;
+    const sub = this.workflow.subflows?.get(nodeId);
+    return sub !== undefined && isDeliverySubflow(sub);
   }
 
   /**

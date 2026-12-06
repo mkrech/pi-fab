@@ -26,6 +26,14 @@ const git = (cwd: string, ...args: string[]) =>
 /** Fake gh and glab: log their arguments, answer from FAKE_* variables */
 const FAKE = `#!/bin/sh
 echo "$(basename "$0") $*" >> "$FAKE_LOG"
+# the first $FAKE_FLAKY reads fail like a hiccup of the forge API, then they work
+flaky() {
+  [ -n "$FAKE_FLAKY" ] || return 1
+  n=$(cat "$FAKE_LOG.flaky" 2>/dev/null || echo 0)
+  [ "$n" -ge "$FAKE_FLAKY" ] && return 1
+  echo $((n + 1)) > "$FAKE_LOG.flaky"
+  echo "GraphQL: Something went wrong while executing your query"
+}
 case "$(basename "$0") $1 $2" in
   "gh auth status" | "glab auth status") exit "\${FAKE_AUTH_EXIT:-0}" ;;
   "gh pr list") echo "\${FAKE_PR_LIST:-[]}" ;;
@@ -40,6 +48,7 @@ case "$(basename "$0") $1 $2" in
         echo "$buckets"; exit 1 ;;
       *)
         if [ -n "$FAKE_CHECKS_ERROR" ]; then echo "$FAKE_CHECKS_ERROR"; exit 1; fi
+        if flaky; then exit 1; fi
         echo "\${FAKE_CHECKS:-[]}" ;;
     esac ;;
   "gh run list") echo '[{"databaseId":42}]' ;;
@@ -59,6 +68,7 @@ case "$(basename "$0") $1 $2" in
       *pipelines/9/jobs*) echo '[{"id":11}]' ;;
       *pipelines*)
         if [ -n "$FAKE_API_ERROR" ]; then echo "$FAKE_API_ERROR"; exit 1; fi
+        if flaky; then exit 1; fi
         echo "\${FAKE_PIPELINE:-[]}" ;;
       *jobs/11/trace*) echo "trace boom" ;;
     esac ;;
@@ -111,6 +121,7 @@ async function run(script: string, ctx: ReturnType<typeof setup>, env: Record<st
       PI_BOARD_BASE_BRANCH: "main",
       PI_BOARD_CI_APPEAR: "0",
       PI_BOARD_CI_POLL: "0",
+      PI_BOARD_CI_RETRY_WAIT: "0",
       ...env,
     },
     signal: new AbortController().signal,
@@ -193,6 +204,44 @@ function lastLine(output: string): string {
 }
 
 describe("forge: ci-wait.sh", () => {
+  it("retries read errors of the forge API (a GitHub hiccup does not end the run)", async () => {
+    const hub = await run("ci-wait.sh", setup("github"), { FAKE_CHECKS: '[{"name":"ci"}]', FAKE_FLAKY: "2" });
+    assert.equal(hub.exitCode, 0, hub.output);
+    assert.match(hub.output, /^Read error, retry 1 of 3 in 0s: GraphQL: Something went wrong/m);
+    assert.match(hub.output, /^Read error, retry 2 of 3/m);
+    assert.equal(lastLine(hub.output), GREEN);
+
+    const lab = await run("ci-wait.sh", setup("gitlab"), { FAKE_FLAKY: "1", FAKE_PIPELINE: '[{"id":9,"status":"success","web_url":"u"}]' });
+    assert.equal(lab.exitCode, 0, lab.output);
+    assert.match(lab.output, /^Read error, retry 1 of 3/m);
+    assert.equal(lastLine(lab.output), GREEN);
+  });
+
+  it("counts read errors in a row: hiccups before the watch do not use up its retries", async () => {
+    const r = await run("ci-wait.sh", setup("github"), {
+      FAKE_CHECKS: '[{"name":"ci"}]', FAKE_FLAKY: "2", FAKE_WATCH_EXIT: "1", FAKE_BUCKETS: '[{"name":"ci","bucket":"pending"}]',
+    });
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.output.match(/^Read error, retry 1 of 3/gm)?.length, 2, "once while checks show up, once for the watch");
+    assert.equal(r.calls.match(/--watch/g)?.length, 4, "the watch keeps all 3 retries");
+    assert.match(r.output, /^FAIL: gh pr checks --watch failed while checks of run\/r1 are still running .*\(after 3 retries\)/m);
+  });
+
+  it("reads numbers only: other values of the CI variables fall back to the defaults", async () => {
+    const r = await run("ci-wait.sh", setup("github"), { FAKE_CHECKS: '[{"name":"ci"}]', FAKE_FLAKY: "9", PI_BOARD_CI_RETRIES: "lots" });
+    assert.equal(r.exitCode, 1);
+    assert.match(r.output, /^FAIL: could not read the checks of run\/r1 \(after 3 retries\)/m);
+    const one = await run("ci-wait.sh", setup("github"), { FAKE_CHECKS: '[{"name":"ci"}]', FAKE_FLAKY: "9", PI_BOARD_CI_RETRIES: "1" });
+    assert.match(one.output, /\(after 1 retry\)$/m);
+  });
+
+  it("gives up after the retries, without the ci_red label", async () => {
+    const r = await run("ci-wait.sh", setup("github"), { FAKE_CHECKS: '[{"name":"ci"}]', FAKE_FLAKY: "9", PI_BOARD_CI_RETRIES: "2" });
+    assert.equal(r.exitCode, 1);
+    assert.match(r.output, /^FAIL: could not read the checks of run\/r1 \(after 2 retries\)/m);
+    assert.doesNotMatch(r.output, /ci_red/);
+  });
+
   it("GitHub: green checks pass", async () => {
     const r = await run("ci-wait.sh", setup("github"), { FAKE_CHECKS: '[{"name":"ci"}]' });
     assert.equal(r.exitCode, 0, r.output);
@@ -223,6 +272,8 @@ describe("forge: ci-wait.sh", () => {
     });
     assert.equal(pending.exitCode, 1);
     assert.match(pending.output, /^FAIL: gh pr checks --watch failed while checks of run\/r1 are still running/m);
+    assert.match(pending.output, /^Read error, retry 1 of 3 in 0s: gh pr checks --watch stopped, checks still running/m);
+    assert.equal(pending.calls.match(/--watch/g)?.length, 4, "watched again after each retry");
 
     const unreadable = await run("ci-wait.sh", setup("github"), {
       FAKE_CHECKS: '[{"name":"ci"}]', FAKE_WATCH_EXIT: "1", FAKE_BUCKETS_ERROR: "HTTP 401: Bad credentials",
@@ -350,5 +401,22 @@ describe("forge: card of a run delivered as PR/MR", () => {
     assert.match(footer(), /m merge/);
     state.context.pr_url = "https://github.com/o/r/pull/7";
     assert.doesNotMatch(footer(), /m merge/);
+  });
+
+  it("the detail view offers p PR only where p applies", () => {
+    const { workflow } = loadWorkflowSource('digraph W { start [shape=Mdiamond]; exit [shape=Msquare]; start -> exit }');
+    const state = createRunState({
+      id: "p3", title: "Calc", workflow: workflow!, workflowPath: "", repo: "", repoName: "", worktree: "/tmp/p",
+      branch: "run/p3", baseBranch: "main", inputs: {},
+    });
+    state.status = "succeeded";
+    const footer = () => renderDetail({ run: state, stageIndex: 0, scroll: 0, unvisited: [], now: Date.now() }, 200, 30).join("\n");
+    state.diff = { files: 2, added: 5, removed: 1 };
+    assert.match(footer(), /p PR/);
+    state.diff = { files: 0, added: 0, removed: 0 };
+    assert.doesNotMatch(footer(), /p PR/, "empty diff: p would refuse it");
+    state.diff = { files: 2, added: 5, removed: 1 };
+    state.context.pr_url = "https://github.com/o/r/pull/7";
+    assert.doesNotMatch(footer(), /p PR/, "already delivered");
   });
 });

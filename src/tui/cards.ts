@@ -110,14 +110,19 @@ export function cardHints(state: RunState, column: Column, compact: boolean): st
       const versions = (state.versions?.length ?? 0) > 0;
       // from the run state only: rules that need files (delivery file, worktree, empty diff) are
       // checked by the board when p is pressed, before the confirmation
-      const p = deliveryStateBlocker(state) === undefined ? [k("p", "r")] : [];
-      // a failed delivery: retry with p; m only while no request was opened
-      if (state.status === "failed" && inDelivery(state)) return [...(prUrlOf(state) ? [] : [k("m", "erge")]), ...p, k("d", "iscard")].join(" ");
-      if (prUrlOf(state)) return k("d", "iscard");
-      if (state.status === "succeeded") return [k("m", "erge"), ...p, k("d", "iscard")].join(" ");
+      // A cached diff of 0 hides p too, since p would refuse it. Deliberately the cached diff, not
+      // git: cards render often. It is refreshed after every stage, so it is rarely stale; p itself
+      // asks git, and works even when a stale 0 hid the hint.
+      const p = deliveryStateBlocker(state) === undefined && state.diff?.files !== 0 ? [k("p", "r")] : [];
+      const pr = prUrlOf(state) !== undefined;
+      // stopped runs resume first, also with an open request (e.g. cancelled in the CI wait)
       if (state.status === "interrupted" || state.status === "cancelled") {
-        return [k("r", "esume"), ...(versions ? [k("m", "erge")] : []), k("d", "iscard")].join(" ");
+        return [k("r", "esume"), ...(versions && !pr ? [k("m", "erge")] : []), k("d", "iscard")].join(" ");
       }
+      // a failed delivery: retry with p; m only while no request was opened
+      if (state.status === "failed" && inDelivery(state)) return [...(pr ? [] : [k("m", "erge")]), ...p, k("d", "iscard")].join(" ");
+      if (pr) return k("d", "iscard");
+      if (state.status === "succeeded") return [k("m", "erge"), ...p, k("d", "iscard")].join(" ");
       return [...(versions ? [k("m", "erge")] : []), k("d", "iscard")].join(" ");
     }
   }

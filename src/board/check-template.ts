@@ -58,7 +58,19 @@ exit $rc
 export function checkTemplate(stack: Stack): string {
   switch (stack) {
     case "node":
-      return `${HEADER}npm test
+      // node --test ends green without any test file; count that as "no tests found" like
+      // pytest does (TAP "# tests 0" when not on a terminal, spec "ℹ tests 0" otherwise).
+      // Jest and Vitest fail without tests already.
+      return `${HEADER}# node --test without test files is green: detect "0 tests" in the TAP or spec summary
+# (other reporters, e.g. dot or junit: adapt the pattern; Jest/Vitest fail without tests anyway)
+set +e; out=$(npm test 2>&1); rc=$?; set -e
+printf '%s\\n' "$out"
+if printf '%s\\n' "$out" | grep -Eq '^(# tests 0|ℹ tests 0)$'; then
+  if [ "\${PI_BOARD_ALLOW_NO_TESTS:-0}" = 1 ]; then exit 0; fi
+  echo "FAIL: no tests found"
+  exit 1
+fi
+exit $rc
 `;
     case "python-uv":
       return python("uv run python", "uv sync --locked");

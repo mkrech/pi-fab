@@ -169,7 +169,7 @@ export function renderDetail(model: DetailModel, width: number, height: number):
 
   for (let i = 0; i < bodyHeight; i++) out.push(`${left[i] ?? ""} ${right[i] ?? ""}`);
   // a run delivered as a pull request is merged on the forge, not with m; p only where it applies
-  const merge = `${prUrlOf(run) ? "" : "  m merge"}${deliveryStateBlocker(run) === undefined ? "  p PR" : ""}`;
+  const merge = `${prUrlOf(run) ? "" : "  m merge"}${deliveryStateBlocker(run) === undefined && run.diff?.files !== 0 ? "  p PR" : ""}`;
   out.push(fit(c.gray(` ↑↓ stage  PgUp/PgDn scroll  w watch  s steer  a answer  D diff${merge}  r resume  f finish  b budget  x abort  esc back`), width));
   return out.slice(0, height).map((l) => fit(l, width));
 }

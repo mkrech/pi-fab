@@ -162,7 +162,7 @@ describe("delivery: pull_request=true", () => {
     });
     const final = await runner.run();
     assert.equal(final.status, "failed");
-    assert.match(final.error ?? "", /Delivery as PR\/MR failed: .*gh is not logged in/);
+    assert.equal(final.error, "Delivery as PR/MR failed: deliver/pr: gh is not logged in", "stage and reason, no graph jargon");
     assert.deepEqual(commands, ["work", "open-pr"]);
   });
 });
@@ -270,6 +270,38 @@ describe("delivery: demo", () => {
     assert.ok(extractDirective(mr.output).directive?.context_updates?.pr_url);
     const pipeline = await exec.runCommand({ ...base, script: 'glab api "projects/:id/pipelines" --method GET' });
     assert.equal(extractDirective(pipeline.output).directive?.outcome, "succeeded");
+  });
+});
+
+describe("delivery: error text", () => {
+  it("a workflow's own delivery (like forge-pr) fails with the same short text, no graph jargon", async () => {
+    const inline = `digraph Copy { graph [delivery=true] start [shape=Mdiamond] exit [shape=Msquare] pr [script="open-pr"] start -> pr pr -> exit [condition="outcome=succeeded"] }`;
+    const source = `digraph G {
+      graph [goal="x"]
+      start [shape=Mdiamond] exit [shape=Msquare]
+      work [script="work"]
+      own  [shape=house, stack.child_dot_source="${inline.replaceAll('"', '\\"')}"]
+      start -> work -> own
+      own -> exit [condition="outcome=succeeded"]
+    }`;
+    const { runner } = setup(source, { "open-pr": [{ exitCode: 1, output: "FAIL: gh is not logged in" }] });
+    const final = await runner.run();
+    assert.equal(final.status, "failed");
+    assert.equal(final.error, "Delivery as PR/MR failed: own/pr: gh is not logged in");
+  });
+
+  it("other sub-workflows keep the detailed text", async () => {
+    const inline = `digraph Child { start [shape=Mdiamond] exit [shape=Msquare] step [script="open-pr"] start -> step step -> exit [condition="outcome=succeeded"] }`;
+    const source = `digraph G {
+      graph [goal="x"]
+      start [shape=Mdiamond] exit [shape=Msquare]
+      sub [shape=house, stack.child_dot_source="${inline.replaceAll('"', '\\"')}"]
+      start -> sub
+      sub -> exit [condition="outcome=succeeded"]
+    }`;
+    const { runner } = setup(source, { "open-pr": [{ exitCode: 1, output: "FAIL: boom" }] });
+    const final = await runner.run();
+    assert.match(final.error ?? "", /^"sub" failed: .*"sub\/step" failed: exit 1: boom \(no edge for failed\)/);
   });
 });
 
@@ -451,6 +483,27 @@ describe("delivery: card hint", () => {
     assert.equal(plain(failed), "[m]erge [p]r [d]iscard");
     failed.context.pr_url = "https://github.com/o/r/pull/7";
     assert.equal(plain(failed), "[p]r [d]iscard");
+  });
+
+  it("a run cancelled in its delivery offers r, also with an open request", async () => {
+    const plain = (state: RunState) => cardHints(state, "merge", false).replace(/\x1b\[[0-9;]*m/g, "");
+    const { runner } = setup(WORK(), {});
+    const state = await runner.run();
+    state.status = "cancelled";
+    state.context.pr_url = "https://github.com/o/r/pull/7";
+    assert.equal(plain(state), "[r]esume [d]iscard");
+    state.status = "interrupted";
+    assert.equal(plain(state), "[r]esume [d]iscard");
+  });
+
+  it("no p for a run whose diff is empty (p would refuse it)", async () => {
+    const plain = (state: RunState) => cardHints(state, "merge", false).replace(/\x1b\[[0-9;]*m/g, "");
+    const { runner } = setup(WORK(), {});
+    const state = await runner.run();
+    state.diff = { files: 0, added: 0, removed: 0 };
+    assert.equal(plain(state), "[m]erge [d]iscard");
+    state.diff = { files: 1, added: 1, removed: 0 };
+    assert.equal(plain(state), "[m]erge [p]r [d]iscard");
   });
 
   it("not after the exit was reached over a failed stage", async () => {
