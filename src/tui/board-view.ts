@@ -11,7 +11,7 @@ const MIN_COLUMN_WIDTH = 30;
 export interface BoardModel {
   runs: RunState[];
   selectedId?: string;
-  /** Column when no card is selected (empty column) */
+  /** Column of the selection; with no card selected (only on an empty board) the column to highlight */
   selectedColumn: number;
   filter: string;
   filterActive: boolean;

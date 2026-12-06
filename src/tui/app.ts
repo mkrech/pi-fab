@@ -3,11 +3,11 @@
 
 import { Input, type Component, type Focusable, type Terminal, type TUI, matchesKey } from "@earendil-works/pi-tui";
 import { homedir } from "node:os";
-import { COLUMNS } from "../board/columns.ts";
 import type { RunManager } from "../board/manager.ts";
 import { loadWorkflowFile } from "../workflow/load.ts";
 import { type BoardModel, groupRuns, renderBoard } from "./board-view.ts";
 import { renderDetail } from "./detail-view.ts";
+import { type Selection, moveColumn, moveRow, syncSelection } from "./selection.ts";
 import { ConfirmDialog, type Dialog, InputDialog, NewRunDialog, QuestionDialog } from "./dialogs.ts";
 import { c, fit, overlay, sanitize, spread, wrapText } from "./draw.ts";
 import { renderWatch } from "./watch-view.ts";
@@ -37,9 +37,10 @@ export class BoardApp implements Component, Focusable {
   private dialog: Dialog | undefined;
   private selectedId: string | undefined;
   private selectedColumn = 0;
+  /** Position of the selected card in its column (see selection.ts) */
+  private selectedRow = 0;
   private filter = "";
   private filterActive = false;
-  private navigated = false;
   private readonly steerInput = new Input({ prompt: "" });
   private message: { text: string; level: "info" | "error"; until: number } | undefined;
 
@@ -75,41 +76,29 @@ export class BoardApp implements Component, Focusable {
     return groupRuns(this.manager.list(), this.filter);
   }
 
-  /** Keep the selection valid (runs move between columns) */
+  private get selection(): Selection {
+    return { column: this.selectedColumn, id: this.selectedId, row: this.selectedRow };
+  }
+
+  private set selection(sel: Selection) {
+    this.selectedColumn = sel.column;
+    this.selectedId = sel.id;
+    this.selectedRow = sel.row;
+  }
+
+  /** Keep the selection on a card while runs move, finish, or leave the board (see selection.ts) */
   private syncSelection(): void {
-    const grouped = this.grouped();
-    // On start, select the first non-empty column as long as the user has not navigated yet
-    if (!this.navigated && !this.selectedId) {
-      const first = COLUMNS.findIndex((col) => grouped[col.id].length > 0);
-      if (first !== -1) this.selectedColumn = first;
-    }
-    if (this.selectedId) {
-      const colIndex = COLUMNS.findIndex((col) => grouped[col.id].some((r) => r.id === this.selectedId));
-      if (colIndex !== -1) {
-        this.selectedColumn = colIndex;
-        return;
-      }
-      this.selectedId = undefined;
-    }
-    const runs = grouped[COLUMNS[this.selectedColumn]!.id];
-    if (runs.length > 0) this.selectedId = runs[0]!.id;
+    this.selection = syncSelection(this.grouped(), this.selection);
   }
 
-  private moveColumn(dir: number): void {
-    this.navigated = true;
-    const grouped = this.grouped();
-    const currentRow = Math.max(0, grouped[COLUMNS[this.selectedColumn]!.id].findIndex((r) => r.id === this.selectedId));
-    this.selectedColumn = Math.max(0, Math.min(COLUMNS.length - 1, this.selectedColumn + dir));
-    const runs = grouped[COLUMNS[this.selectedColumn]!.id];
-    this.selectedId = runs[Math.min(currentRow, runs.length - 1)]?.id;
+  private moveColumn(dir: -1 | 1): void {
+    const cards = this.grouped();
+    this.selection = moveColumn(cards, syncSelection(cards, this.selection), dir);
   }
 
-  private moveRow(dir: number): void {
-    this.navigated = true;
-    const runs = this.grouped()[COLUMNS[this.selectedColumn]!.id];
-    if (runs.length === 0) return;
-    const idx = runs.findIndex((r) => r.id === this.selectedId);
-    this.selectedId = runs[Math.max(0, Math.min(runs.length - 1, (idx === -1 ? 0 : idx) + dir))]!.id;
+  private moveRow(dir: -1 | 1): void {
+    const cards = this.grouped();
+    this.selection = moveRow(cards, syncSelection(cards, this.selection), dir);
   }
 
   private currentRunId(): string | undefined {
