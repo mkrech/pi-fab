@@ -93,6 +93,20 @@ The interrupted visit does not count twice against `max_visits`. The workflow is
 
 Costs are shown as pi reports them. If a provider supplies no prices (e.g. Kiro or a custom gateway without prices in `models.json`), it shows "cost ?" or `+?` in the total.
 
+### Status in the terminal (Herdr)
+
+pi-board reports the board as one program to terminals that support the Program Status Protocol (OSC 7501), such as the [Herdr](https://herdr.dev) desktop app, which lists it with its agents and sorts the ones that need you to the top:
+
+| Board | Status | Terminal title |
+|---|---|---|
+| a run waits at a gate or a question | `blocked` ("needs you"), message `Gate: <run>` | `pi-board · Gate: <run>`, with several `pi-board · <n> gates: <run>, …` |
+| a run failed during this session, as long as it stays failed: until you discard it with `d` (a failed delivery also until you retry it with `p` or merge with `m`) | `blocked`, message `Failed: <run>` (Herdr knows no error state), also while other runs are running | `pi-board · Failed: <run>`, with several `pi-board · <n> failed: <run>, …` |
+| runs are running | `working` | `pi-board · <run>` or `pi-board · <n> runs` |
+| a run succeeded and nothing else is going on | `done` (the terminal turns it into idle once you look; Herdr plays its sound) | `pi-board` |
+| nothing to do, also after runs you cancelled | `idle` | `pi-board` |
+
+Runs that had already failed or succeeded when pi-board started are no news. The status goes only to terminals that answer the protocol's query, and is cleared when pi-board quits. `PI_PROGRAM_STATUS=0` turns the status off, `=1` forces it on; the terminal title is set either way.
+
 ## From spec to code
 
 For larger tasks, the examples separate planning from implementation, as in Fabro's `implement-issue`. In between you approve plan and checks:

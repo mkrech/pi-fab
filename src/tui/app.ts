@@ -7,6 +7,7 @@ import type { RunManager } from "../board/manager.ts";
 import { loadWorkflowFile } from "../workflow/load.ts";
 import { type BoardModel, groupRuns, renderBoard } from "./board-view.ts";
 import { renderDetail } from "./detail-view.ts";
+import { BoardStatusReporter } from "./board-status.ts";
 import { type Selection, moveColumn, moveRow, syncSelection } from "./selection.ts";
 import { ConfirmDialog, type Dialog, InputDialog, NewRunDialog, QuestionDialog } from "./dialogs.ts";
 import { c, fit, overlay, sanitize, spread, wrapText } from "./draw.ts";
@@ -42,6 +43,8 @@ export class BoardApp implements Component, Focusable {
   private filter = "";
   private filterActive = false;
   private readonly steerInput = new Input({ prompt: "" });
+  /** The board's status for the terminal, e.g. Herdr's agent list (see board-status.ts) */
+  private readonly status: BoardStatusReporter;
   private message: { text: string; level: "info" | "error"; until: number } | undefined;
 
   constructor(options: AppOptions) {
@@ -51,6 +54,11 @@ export class BoardApp implements Component, Focusable {
     this.demo = options.demo;
     this.onQuit = options.onQuit;
     this.steerInput.focused = true;
+    // ?.: headless terminals (snapshot script, tests) have neither
+    this.status = new BoardStatusReporter({
+      setProgramStatus: (s) => this.terminal.setProgramStatus?.(s),
+      setTitle: (t) => this.terminal.setTitle?.(t),
+    });
   }
 
   invalidate(): void {}
@@ -533,6 +541,7 @@ export class BoardApp implements Component, Focusable {
   render(width: number): string[] {
     const height = Math.max(10, this.terminal.rows);
     const now = Date.now();
+    this.status.update(this.manager.list());
     let lines: string[];
     switch (this.view.kind) {
       case "board": {
