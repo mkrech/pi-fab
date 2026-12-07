@@ -84,7 +84,7 @@ export function renderWatch(model: WatchModel, width: number, height: number): s
   const scrollInfo = back > 0 ? c.orange(` ↑${back} lines – End follows the end again `) : "";
   out.push(
     spread(
-      c.gray(" ⏎ send  tab steer/follow-up  ↑↓ PgUp PgDn scroll  ctrl+x abort  esc back"),
+      c.gray(" ⏎ send  tab steer/follow-up  ↑↓ ⇧↑↓ PgUp/PgDn scroll  ctrl+x abort  esc back"),
       scrollInfo,
       width,
     ),

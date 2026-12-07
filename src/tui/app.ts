@@ -11,6 +11,7 @@ import { BoardStatusReporter } from "./board-status.ts";
 import { type Selection, moveColumn, moveRow, syncSelection } from "./selection.ts";
 import { ConfirmDialog, type Dialog, InputDialog, NewRunDialog, QuestionDialog } from "./dialogs.ts";
 import { c, fit, overlay, sanitize, spread, wrapText } from "./draw.ts";
+import { SCROLL_HINT, scrollKey, scrollLines } from "./scroll.ts";
 import { renderWatch } from "./watch-view.ts";
 
 type View =
@@ -482,9 +483,12 @@ export class BoardApp implements Component, Focusable {
       view.stageIndex = Math.min(run.history.length - 1, view.stageIndex + 1);
       view.scroll = 0;
       view.follow = view.stageIndex === run.history.length - 1;
-    } else if (matchesKey(data, "pageDown")) view.scroll += 10;
-    else if (matchesKey(data, "pageUp")) view.scroll = Math.max(0, view.scroll - 10);
-    else this.handleCommonRunKeys(data, view.runId);
+    } else {
+      const step = scrollKey(data);
+      // the stage box is the window minus header, footer and its border
+      if (step) view.scroll = Math.max(0, view.scroll + scrollLines(step, this.terminal.rows - 6));
+      else this.handleCommonRunKeys(data, view.runId);
+    }
   }
 
   private handleWatchInput(data: string, view: Extract<View, { kind: "watch" }>): void {
@@ -501,10 +505,11 @@ export class BoardApp implements Component, Focusable {
       view.mode = view.mode === "steer" ? "followUp" : "steer";
       return;
     }
+    // the steer field has the focus: ctrl+u/ctrl+d edit it
+    const step = scrollKey(data, { ctrl: false });
     if (matchesKey(data, "up")) view.scrollBack += 1;
     else if (matchesKey(data, "down")) view.scrollBack = Math.max(0, view.scrollBack - 1);
-    else if (matchesKey(data, "pageUp")) view.scrollBack += 15;
-    else if (matchesKey(data, "pageDown")) view.scrollBack = Math.max(0, view.scrollBack - 15);
+    else if (step) view.scrollBack = Math.max(0, view.scrollBack - scrollLines(step, 15));
     else if (matchesKey(data, "end")) view.scrollBack = 0;
     else if (matchesKey(data, "enter")) {
       const text = this.steerInput.getValue().trim();
@@ -528,10 +533,12 @@ export class BoardApp implements Component, Focusable {
       return;
     }
     const page = Math.max(1, this.terminal.rows - 4);
+    const step = scrollKey(data);
     if (matchesKey(data, "up") || data === "k") view.scroll = Math.max(0, view.scroll - 1);
     else if (matchesKey(data, "down") || data === "j") view.scroll += 1;
-    else if (matchesKey(data, "pageUp")) view.scroll = Math.max(0, view.scroll - page);
-    else if (matchesKey(data, "pageDown") || data === " ") view.scroll += page;
+    else if (step) view.scroll = Math.max(0, view.scroll + scrollLines(step, page));
+    else if (data === " ") view.scroll += page;
+    else if (data === "b") view.scroll = Math.max(0, view.scroll - page);
     else if (matchesKey(data, "home") || data === "g") view.scroll = 0;
     else if (matchesKey(data, "end") || data === "G") view.scroll = view.lines.length;
   }
@@ -643,7 +650,7 @@ export class BoardApp implements Component, Focusable {
       out.push(fit(` ${colored}`, width));
     }
     while (out.length < height - 1) out.push("");
-    out.push(fit(c.gray(" ↑↓ PgUp PgDn scroll  g/G top/bottom  esc back"), width));
+    out.push(fit(c.gray(` ↑↓ space/b ${SCROLL_HINT} scroll  g/G top/bottom  esc back`), width));
     return out.map((l) => fit(l, width));
   }
 }

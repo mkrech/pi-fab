@@ -5,6 +5,7 @@ import type { WorkflowInfo } from "../board/manager.ts";
 import type { PendingQuestion, QuestionAnswer, RunState } from "../engine/types.ts";
 import { outgoing, startNode } from "../workflow/model.ts";
 import { box, c, fit, sanitize, wrapText } from "./draw.ts";
+import { SCROLL_HINT, scrollKey, scrollLines } from "./scroll.ts";
 
 export interface Dialog {
   render(width: number, height: number): string[];
@@ -34,6 +35,8 @@ export class QuestionDialog implements Dialog {
   private selected = 0;
   private focus: "options" | "note";
   private detailScroll = 0;
+  /** Lines of the details box at the last render: one page */
+  private detailPage = 5;
   private readonly choices: { key?: string; text: string; value?: string; freeText?: boolean }[];
 
   constructor(run: RunState, question: PendingQuestion, onSubmit: (answer: QuestionAnswer) => void, onClose: () => void) {
@@ -75,12 +78,10 @@ export class QuestionDialog implements Dialog {
       this.onClose();
       return;
     }
-    if (matchesKey(data, "pageDown")) {
-      this.detailScroll += 5;
-      return;
-    }
-    if (matchesKey(data, "pageUp")) {
-      this.detailScroll = Math.max(0, this.detailScroll - 5);
+    // ctrl+u/ctrl+d edit the note while it has the focus
+    const step = scrollKey(data, { ctrl: this.focus !== "note" });
+    if (step) {
+      this.detailScroll = Math.max(0, this.detailScroll + scrollLines(step, this.detailPage));
       return;
     }
     if (matchesKey(data, "tab") || matchesKey(data, "shift+tab")) {
@@ -127,7 +128,9 @@ export class QuestionDialog implements Dialog {
 
     if (q.details && !(q.kind === "extension" && q.method === "editor")) {
       const detailLines = wrapText(sanitize(q.details.trim()), inner - 2);
-      const maxDetail = Math.max(3, Math.min(14, height - 16 - this.choices.length));
+      // as much of the window as the rest of the dialog leaves: plans are long
+      const maxDetail = Math.max(3, Math.min(40, height - 16 - this.choices.length));
+      this.detailPage = maxDetail;
       const maxScroll = Math.max(0, detailLines.length - maxDetail);
       this.detailScroll = Math.min(this.detailScroll, maxScroll);
       const shown = detailLines.slice(this.detailScroll, this.detailScroll + maxDetail);
@@ -137,7 +140,7 @@ export class QuestionDialog implements Dialog {
         ...box(shown, inner, {
           border: c.darkGray,
           title: c.gray(label),
-          ...(maxScroll > 0 ? { footer: c.gray(`PgUp/PgDn ${this.detailScroll + 1}-${this.detailScroll + shown.length}/${detailLines.length}`) } : {}),
+          ...(maxScroll > 0 ? { footer: c.gray(`${SCROLL_HINT} ${this.detailScroll + 1}-${this.detailScroll + shown.length}/${detailLines.length}`) } : {}),
         }),
       );
     }
