@@ -2,6 +2,9 @@
   "name": "pi-board",
   "version": "0.1.0",
   "description": "Kanban TUI that runs Fabro workflows (DOT) with the pi coding agent",
+  "keywords": [
+    "pi-package"
+  ],
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -18,11 +21,18 @@
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
+  "pi": {
+    "extensions": [
+      "./extension/pi-board.ts"
+    ]
+  },
   "dependencies": {
     "@earendil-works/pi-tui": "1.6.0"
   },
   "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.6.0",
     "@types/node": "26.6.11",
+    "typebox": "1.3.27",
     "typescript": "7.0.2"
   }
 }

@@ -7,6 +7,7 @@ import { ProcessTerminal, TuiAltScreen, VStack } from "@earendil-works/pi-tui";
 import { LockError } from "../src/board/lock.ts";
 import { checkTemplate, detectStack } from "../src/board/check-template.ts";
 import { BUNDLED_WORKFLOWS, RunManager } from "../src/board/manager.ts";
+import { type ControlServer, startControlServer } from "../src/control/server.ts";
 import { createDemoManager } from "../src/demo.ts";
 import { GitError, checkGitVersion, repoRoot } from "../src/exec/git.ts";
 import { BoardApp } from "../src/tui/app.ts";
@@ -19,6 +20,9 @@ Usage:
   pi-board --demo            board with simulated runs (no pi, no tokens)
   pi-board check <file…>     validate workflow files
   pi-board init [repo]       copy example workflows to .board/workflows/, create template .board/check.sh
+
+Control: a running board serves its runs on a socket in ~/.pi-board/boards (PI_BOARD_SOCKET_DIR),
+so the pi extension of this package can show and answer them. PI_BOARD_CONTROL=0 turns it off.
 
 Options:
   --pi <command>             pi command (default: pi, or PI_BOARD_PI)
@@ -98,7 +102,19 @@ async function init(repoArg: string | undefined): Promise<number> {
   return 0;
 }
 
+/** Serve the board on its control socket; the board works without it, so failures only warn */
+async function startControl(manager: RunManager, demo: boolean): Promise<ControlServer | undefined> {
+  if (process.env.PI_BOARD_CONTROL === "0") return undefined;
+  try {
+    return await startControlServer(manager, { demo });
+  } catch (err) {
+    console.error(`Note: control socket not available: ${(err as Error).message}`);
+    return undefined;
+  }
+}
+
 async function runTui(manager: RunManager, demo: boolean): Promise<void> {
+  const control = await startControl(manager, demo);
   const terminal = new ProcessTerminal();
   const tui = new TuiAltScreen(terminal, false, undefined, { mouse: false });
   let quitting = false;
@@ -106,6 +122,7 @@ async function runTui(manager: RunManager, demo: boolean): Promise<void> {
     if (quitting) return;
     quitting = true;
     await manager.shutdown().catch(() => {});
+    await control?.close().catch(() => {});
     tui.stop();
     process.exit(0);
   };

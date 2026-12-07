@@ -33,7 +33,7 @@ Requirements in the repo:
 
 ### pi packages
 
-pi-board itself needs no pi extension, only a pi with at least one usable model. For the example workflows these packages are useful (all user-wide; `pi list` shows what is installed):
+pi-board itself needs no pi extension, only a pi with at least one usable model. Its own extension lets pi control running boards, see [Control from pi](#control-from-pi). For the example workflows these packages are useful (all user-wide; `pi list` shows what is installed):
 
 | Package | Install | Purpose | Required? |
 |---|---|---|---|
@@ -106,6 +106,26 @@ pi-board reports the board as one program to terminals that support the Program 
 | nothing to do, also after runs you cancelled | `idle` | `pi-board` |
 
 Runs that had already failed or succeeded when pi-board started are no news. The status goes only to terminals that answer the protocol's query, and is cleared when pi-board quits. `PI_PROGRAM_STATUS=0` turns the status off, `=1` forces it on; the terminal title is set either way.
+
+### Control from pi
+
+A running pi-board can be read and answered from any pi session on the same machine, for example with the board in an upper pane and pi below it. The package includes a pi extension for this:
+
+```bash
+pi install ./pi-board          # once, user-wide (or: pi -e ./pi-board/extension/pi-board.ts to try it)
+```
+
+| In pi | Effect |
+|---|---|
+| footer | `◆ <repo>: 2 running · 1 waiting` for the running boards |
+| notification | every new question: `pi-board <repo> #<run> waits: Accept plan? (<title>)` |
+| `/board [repo]` | one line per run of the running boards, waiting runs first with their question |
+| tool `board_status` | the same for the model; with `run` the full context of a question (e.g. the plan) |
+| tool `board_answer` | answer a run's open question: `choice` (shortcut or option text) and/or `text` (free text, or a note along with the choice) |
+
+So you can write in the chat "accept the plan of the React Router run, note: routes first". The model only answers gates you asked it to answer. The answer reaches the board at once, the same as `a` on the card.
+
+Each board serves its runs on a Unix socket in `~/.pi-board/boards/` (directory `0700`, socket `0600`; another directory with `PI_BOARD_SOCKET_DIR`, off with `PI_BOARD_CONTROL=0`). The socket exists while the board runs; a socket left behind by a crash is removed by the next board or client. The pi sessions pi-board starts for its runs do not load the extension's tools.
 
 ## From spec to code
 
@@ -349,6 +369,8 @@ node scripts/e2e.ts         # quick workflow with real pi in a throwaway repo
 | `src/exec/` | pi RPC client, shell, git (worktrees, merge with conflict and collision checks) |
 | `src/board/` | RunManager (worktrees, state, logs), column mapping, lock, templates for `check.sh` |
 | `src/tui/` | board, detail, watch, diff, dialogs |
+| `src/control/` | control socket: protocol, server (in the board process), client |
+| `extension/` | pi extension: `board_status`, `board_answer`, `/board`, footer and notifications |
 | `examples/workflows/` | example workflows, `prompts/`, `scripts/` and the delivery building block `lib/deliver-pr.fabro` |
 | `docs/` | `decisions.md` (deviations from Fabro), `ideas.md` (ideas without order), `architecture.svg` |
 
