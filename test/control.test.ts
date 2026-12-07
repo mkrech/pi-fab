@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { RunManager } from "../src/board/manager.ts";
 import { BoardClient, findBoards } from "../src/control/client.ts";
-import { type RunSummary, socketPath } from "../src/control/protocol.ts";
+import { type BoardInfo, type RunSummary, boardLabels, matchesBoard, socketPath } from "../src/control/protocol.ts";
 import { type ControlServer, startControlServer } from "../src/control/server.ts";
 import type { Executors } from "../src/engine/types.ts";
 
@@ -194,5 +194,42 @@ describe("control socket", () => {
     const client = await BoardClient.connect(again.path);
     assert.equal((await client.list()).length, 1);
     client.close();
+  });
+});
+
+describe("board names", () => {
+  const board = (repo: string, extra: Partial<BoardInfo> = {}): BoardInfo => ({
+    protocol: 1,
+    repo,
+    repoName: repo.split("/").pop()!,
+    pid: 1,
+    startedAt: 0,
+    demo: false,
+    ...extra,
+  });
+  const names = (boards: BoardInfo[]) => boards.map((b) => boardLabels(boards).get(b.repo));
+
+  it("uses the repo name while it is unique", () => {
+    assert.deepEqual(names([board("/u/work/api"), board("/u/work/web")]), ["api", "web"]);
+  });
+
+  it("adds parent directories until repos with the same name differ", () => {
+    assert.deepEqual(names([board("/u/work/app"), board("/u/private/app"), board("/u/work/web")]), ["work/app", "private/app", "web"]);
+    assert.deepEqual(names([board("/u/a/x/app"), board("/u/b/x/app")]), ["a/x/app", "b/x/app"]);
+  });
+
+  it("numbers demo boards in the order they started", () => {
+    const demos = [board("/tmp/d2", { demo: true, repoName: "demo", startedAt: 2 }), board("/tmp/d1", { demo: true, repoName: "demo", startedAt: 1 })];
+    assert.deepEqual(names(demos), ["demo 2", "demo"]);
+  });
+
+  it("keeps a repo called demo apart from the demo board", () => {
+    assert.deepEqual(names([board("/tmp/x", { demo: true, repoName: "demo" }), board("/u/work/demo")]), ["demo", "work/demo"]);
+  });
+
+  it("matches a board by name, repo name, path or the end of the path", () => {
+    const b = board("/u/work/app");
+    for (const q of ["work/app", "app", "APP", "/u/work/app", "u/work/app/"]) assert.ok(matchesBoard(b, "work/app", q), q);
+    for (const q of ["private/app", "ap", "", "work"]) assert.ok(!matchesBoard(b, "work/app", q), q);
   });
 });

@@ -11,7 +11,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { Type } from "typebox";
 import { BoardClient, type FoundBoard, findBoards } from "../src/control/client.ts";
-import { type BoardInfo, type RunSummary, socketDir } from "../src/control/protocol.ts";
+import { type BoardInfo, type RunSummary, boardLabels, matchesBoard, socketDir } from "../src/control/protocol.ts";
 
 const SCAN_INTERVAL_MS = 3000;
 const STATUS_KEY = "pi-board";
@@ -42,23 +42,23 @@ function formatRun(r: RunSummary, full: boolean): string[] {
   return lines;
 }
 
-function boardHead(info: BoardInfo, runs: RunSummary[]): string {
+function boardHead(info: BoardInfo, label: string, runs: RunSummary[]): string {
   const where = info.demo ? "simulated runs" : info.repo;
   const running = runs.filter((r) => r.status === "running").length;
   const waiting = runs.filter((r) => r.status === "waiting").length;
-  return `pi-board ${info.repoName} · ${where} · ${runs.length} run(s), ${running} running, ${waiting} waiting`;
+  return `pi-board ${label} · ${where} · ${runs.length} run(s), ${running} running, ${waiting} waiting`;
 }
 
-function formatBoard(info: BoardInfo, runs: RunSummary[], onlyRun?: string): string {
+function formatBoard(info: BoardInfo, label: string, runs: RunSummary[], onlyRun?: string): string {
   const shown = onlyRun ? runs.filter((r) => r.id === onlyRun) : runs;
-  const head = boardHead(info, runs);
+  const head = boardHead(info, label, runs);
   if (shown.length === 0) return `${head}\n  (no runs)`;
   return [head, ...shown.flatMap((r) => formatRun(r, onlyRun !== undefined))].join("\n");
 }
 
 /** For people (/board): one line per run, waiting runs first with their question */
-function formatBoardCompact(info: BoardInfo, runs: RunSummary[]): string {
-  const head = boardHead(info, runs);
+function formatBoardCompact(info: BoardInfo, label: string, runs: RunSummary[]): string {
+  const head = boardHead(info, label, runs);
   if (runs.length === 0) return `${head}\n  (no runs)`;
   const waiting = runs.filter((r) => r.question);
   const others = runs.filter((r) => !r.question);
@@ -72,11 +72,6 @@ function formatBoardCompact(info: BoardInfo, runs: RunSummary[]): string {
   return [head, ...lines].join("\n");
 }
 
-function matchesBoard(info: BoardInfo, query: string): boolean {
-  const q = query.toLowerCase();
-  return info.repoName.toLowerCase() === q || info.repo.toLowerCase() === q || info.repo.toLowerCase().endsWith(`/${q}`);
-}
-
 async function withClient<T>(board: FoundBoard, fn: (c: BoardClient) => Promise<T>): Promise<T> {
   const client = await BoardClient.connect(board.path);
   try {
@@ -87,6 +82,21 @@ async function withClient<T>(board: FoundBoard, fn: (c: BoardClient) => Promise<
 }
 
 const NO_BOARD = "No pi-board is running. Start one in another terminal: pi-board <repo> (or pi-board --demo).";
+
+/** The running boards with their names, narrowed to the ones matching query (if given) */
+async function boardsWithLabels(query?: string): Promise<{ boards: (FoundBoard & { label: string })[]; error?: string }> {
+  const found = await findBoards();
+  if (found.length === 0) return { boards: [], error: NO_BOARD };
+  const labels = boardLabels(found.map((b) => b.info));
+  const all = found.map((b) => ({ ...b, label: labels.get(b.info.repo) ?? b.info.repoName }));
+  if (!query) return { boards: all };
+  // an exact name wins: "demo" means the board named demo, not also "demo 2" (whose repo name is demo too)
+  const q = query.trim().replace(/\/+$/, "").toLowerCase();
+  const exact = all.filter((b) => b.label.toLowerCase() === q);
+  const boards = exact.length > 0 ? exact : all.filter((b) => matchesBoard(b.info, b.label, query));
+  if (boards.length > 0) return { boards };
+  return { boards, error: `No running pi-board matches "${query}". Running: ${all.map((b) => b.label).join(", ")}` };
+}
 
 export default function (pi: ExtensionAPI) {
   // pi sessions started by pi-board itself (the agents of a run) must not control the board
@@ -106,6 +116,9 @@ export default function (pi: ExtensionAPI) {
   let scanTimer: NodeJS.Timeout | undefined;
   let uiCtx: ExtensionContext | undefined;
 
+  /** Names of the watched boards, unique among them (see boardLabels) */
+  const labelOf = (w: Watched): string => boardLabels([...watched.values()].map((x) => x.info)).get(w.info.repo) ?? w.info.repoName;
+
   const updateFooter = () => {
     const ctx = uiCtx;
     if (!ctx) return;
@@ -119,7 +132,7 @@ export default function (pi: ExtensionAPI) {
     const theme = ctx.ui.theme;
     const parts = [`${running} running`];
     if (waiting > 0) parts.push(theme.fg("warning", `${waiting} waiting`));
-    const boards = watched.size === 1 ? [...watched.values()][0]!.info.repoName : `${watched.size} boards`;
+    const boards = watched.size === 1 ? labelOf([...watched.values()][0]!) : `${watched.size} boards`;
     ctx.ui.setStatus(STATUS_KEY, `${theme.fg("accent", "◆")} ${boards}: ${parts.join(" · ")}`);
   };
 
@@ -130,10 +143,10 @@ export default function (pi: ExtensionAPI) {
     for (const r of fresh) announced.add(r.question!.id);
     if (fresh.length === 1) {
       const r = fresh[0]!;
-      uiCtx?.ui.notify(`pi-board ${w.info.repoName} #${r.id} waits: ${r.question!.title} (${r.title})`, "info");
+      uiCtx?.ui.notify(`pi-board ${labelOf(w)} #${r.id} waits: ${r.question!.title} (${r.title})`, "info");
     } else if (fresh.length > 1) {
       const list = fresh.map((r) => `#${r.id} ${r.question!.title} (${r.title})`).join("; ");
-      uiCtx?.ui.notify(`pi-board ${w.info.repoName}: ${fresh.length} questions wait: ${list}`, "info");
+      uiCtx?.ui.notify(`pi-board ${labelOf(w)}: ${fresh.length} questions wait: ${list}`, "info");
     }
     updateFooter();
   };
@@ -192,20 +205,16 @@ export default function (pi: ExtensionAPI) {
   // ---------------------------------------------------------------- Overview
 
   async function overview(boardQuery?: string, run?: string, compact = false): Promise<string> {
-    let boards = await findBoards();
-    if (boards.length === 0) return NO_BOARD;
-    if (boardQuery) {
-      boards = boards.filter((b) => matchesBoard(b.info, boardQuery));
-      if (boards.length === 0) return `No running pi-board matches "${boardQuery}".`;
-    }
+    const { boards, error } = await boardsWithLabels(boardQuery);
+    if (error) return error;
     const parts = await Promise.all(
       boards.map(async (b) => {
         try {
           const runs = await withClient(b, (c) => c.list());
           if (run && !runs.some((r) => r.id === run)) return undefined;
-          return compact ? formatBoardCompact(b.info, runs) : formatBoard(b.info, runs, run);
+          return compact ? formatBoardCompact(b.info, b.label, runs) : formatBoard(b.info, b.label, runs, run);
         } catch (err) {
-          return `pi-board ${b.info.repoName}: ${(err as Error).message}`;
+          return `pi-board ${b.label}: ${(err as Error).message}`;
         }
       }),
     );
@@ -225,7 +234,7 @@ export default function (pi: ExtensionAPI) {
       "Use board_status when the user asks about pi-board, its runs, gates or what waits for them.",
     ],
     parameters: Type.Object({
-      board: Type.Optional(Type.String({ description: "Repo name or path of the board; default: all running boards" })),
+      board: Type.Optional(Type.String({ description: "Board name as shown (e.g. app, work/app, demo 2), repo name or path; default: all running boards" })),
       run: Type.Optional(Type.String({ description: "Run id (e.g. a3d7d8) to show one run in full" })),
     }),
     async execute(_id, params) {
@@ -255,29 +264,43 @@ export default function (pi: ExtensionAPI) {
           description: "Free text, or a note along with the choice. Pass the user's words verbatim: same wording, case and language, no rephrasing",
         }),
       ),
-      board: Type.Optional(Type.String({ description: "Repo name or path of the board; default: the board that has the run" })),
+      board: Type.Optional(
+        Type.String({ description: "Board name as shown (e.g. app, work/app, demo 2), repo name or path; needed when the run id exists on several boards" }),
+      ),
     }),
     async execute(_id, params) {
       const run = params.run.replace(/^#/, "");
-      let boards = await findBoards();
-      if (params.board) boards = boards.filter((b) => matchesBoard(b.info, params.board!));
-      if (boards.length === 0) throw new Error(NO_BOARD);
-      for (const b of boards) {
-        const result = await withClient(b, async (c) => {
-          const runs = await c.list();
-          const r = runs.find((x) => x.id === run);
-          if (!r) return undefined;
-          await c.answer({
-            run,
-            ...(params.choice ? { choice: params.choice } : {}),
-            ...(params.text ? { text: params.text } : {}),
-            ...(r.question ? { question: r.question.id } : {}),
-          });
-          return `Answered "${r.question?.title ?? "question"}" of #${run} (${r.title}) on ${b.info.repoName}: ${[params.choice, params.text].filter(Boolean).join(" — ")}`;
-        });
-        if (result) return { content: [{ type: "text", text: result }], details: undefined };
+      const { boards, error } = await boardsWithLabels(params.board);
+      if (error) throw new Error(error);
+      // which boards have the run? ids are random per board, so the same id on two boards is rare but possible
+      const hits = (
+        await Promise.all(
+          boards.map(async (b) => {
+            try {
+              const r = (await withClient(b, (c) => c.list())).find((x) => x.id === run);
+              return r ? { board: b, run: r } : undefined;
+            } catch {
+              return undefined;
+            }
+          }),
+        )
+      ).filter((h) => h !== undefined);
+      if (hits.length === 0) throw new Error(`No run #${run} on ${params.board ? `board "${params.board}"` : "the running boards"}`);
+      if (hits.length > 1) {
+        const where = hits.map((h) => `${h.board.label} (${h.run.title})`).join(", ");
+        throw new Error(`Run #${run} exists on several boards: ${where}. Ask the user which one and pass it as board.`);
       }
-      throw new Error(`No run #${run} on the running boards`);
+      const { board, run: r } = hits[0]!;
+      await withClient(board, (c) =>
+        c.answer({
+          run,
+          ...(params.choice ? { choice: params.choice } : {}),
+          ...(params.text ? { text: params.text } : {}),
+          ...(r.question ? { question: r.question.id } : {}),
+        }),
+      );
+      const text = `Answered "${r.question?.title ?? "question"}" of #${run} (${r.title}) on ${board.label}: ${[params.choice, params.text].filter(Boolean).join(" — ")}`;
+      return { content: [{ type: "text", text }], details: undefined };
     },
   });
 

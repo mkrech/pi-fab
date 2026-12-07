@@ -123,6 +123,8 @@ pi install ./pi-board          # once, user-wide (or: pi -e ./pi-board/extension
 | tool `board_status` | the same for the model; with `run` the full context of a question (e.g. the plan) |
 | tool `board_answer` | answer a run's open question: `choice` (shortcut or option text) and/or `text` (free text, or a note along with the choice) |
 
+Boards are named after their repo; repos with the same name get as many parent directories as it takes (`work/app`, `private/app`), demo boards are `demo`, `demo 2`, … The tools' `board` parameter takes that name, the repo name or the path. A run id that exists on two boards is not answered until you name the board.
+
 So you can write in the chat "accept the plan of the React Router run, note: routes first". The model only answers gates you asked it to answer. The answer reaches the board at once, the same as `a` on the card.
 
 Each board serves its runs on a Unix socket in `~/.pi-board/boards/` (directory `0700`, socket `0600`; another directory with `PI_BOARD_SOCKET_DIR`, off with `PI_BOARD_CONTROL=0`). The socket exists while the board runs; a socket left behind by a crash is removed by the next board or client. The pi sessions pi-board starts for its runs do not load the extension's tools.

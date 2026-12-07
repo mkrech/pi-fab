@@ -41,6 +41,46 @@ export interface BoardInfo {
   demo: boolean;
 }
 
+/**
+ * Names that tell the boards apart, by repo path: the repo name, and for repos with the same name as
+ * many parent directories as it takes (work/app, private/app). Demo boards are "demo", "demo 2", …
+ * in the order they started. A board's name can change when another board with its name starts.
+ */
+export function boardLabels(boards: readonly BoardInfo[]): Map<string, string> {
+  const labels = new Map<string, string>();
+  const demos = boards.filter((b) => b.demo).sort((a, b) => a.startedAt - b.startedAt || a.repo.localeCompare(b.repo));
+  demos.forEach((b, i) => labels.set(b.repo, i === 0 ? "demo" : `demo ${i + 1}`));
+  const taken = new Set(labels.values());
+
+  const real = boards.filter((b) => !b.demo);
+  const segments = new Map(real.map((b) => [b.repo, b.repo.split("/").filter(Boolean)]));
+  const depth = new Map(real.map((b) => [b.repo, 1]));
+  const label = (b: BoardInfo) => segments.get(b.repo)!.slice(-depth.get(b.repo)!).join("/") || b.repo;
+  for (;;) {
+    const count = new Map<string, number>();
+    for (const b of real) count.set(label(b), (count.get(label(b)) ?? 0) + 1);
+    const clashing = real.filter((b) => count.get(label(b))! > 1 || taken.has(label(b)));
+    let grew = false;
+    for (const b of clashing) {
+      if (depth.get(b.repo)! < segments.get(b.repo)!.length) {
+        depth.set(b.repo, depth.get(b.repo)! + 1);
+        grew = true;
+      }
+    }
+    if (!grew) break;
+  }
+  for (const b of real) labels.set(b.repo, label(b));
+  return labels;
+}
+
+/** Does query name this board? Its name (see boardLabels), repo name, full path or the end of the path */
+export function matchesBoard(info: BoardInfo, label: string, query: string): boolean {
+  const q = query.trim().replace(/\/+$/, "").toLowerCase();
+  if (!q) return false;
+  const repo = info.repo.toLowerCase();
+  return label.toLowerCase() === q || info.repoName.toLowerCase() === q || repo === q || repo.endsWith(`/${q}`);
+}
+
 export interface QuestionSummary {
   id: string;
   kind: PendingQuestion["kind"];
