@@ -25,6 +25,15 @@ node bin/pi-board.ts init ~/my-repo    # example workflows to .board/workflows, 
 node bin/pi-board.ts ~/my-repo         # open the board for a repo
 ```
 
+Or let a script set up a repo, new with a project skeleton or existing (only `.board/` is added and committed):
+
+```bash
+scripts/new-repo.sh ~/calc --python --description "Calculator CLI"   # or --node, --plain
+scripts/new-repo.sh ~/my-repo                                         # existing repo, clean working tree
+```
+
+It checks Node and git, installs pi-board's dependencies if needed, runs `pi-board init`, commits, and prints how to start the board and pi with the [board extension](#control-from-pi).
+
 Requirements in the repo:
 
 - at least one commit; in the main checkout, the branch you want to merge into is checked out
