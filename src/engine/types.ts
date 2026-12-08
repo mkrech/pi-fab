@@ -195,6 +195,17 @@ export interface LlmResult {
   aborted: boolean;
 }
 
+/**
+ * The model call itself failed (auth, quota, unknown model …), not the work of the stage.
+ * Routing on_failure does not help here, so the run stops after the node's retries.
+ */
+export class ModelError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ModelError";
+  }
+}
+
 export interface LlmSession {
   /** File where the agent stores the session (if known) */
   readonly sessionFile?: string;

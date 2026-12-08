@@ -25,7 +25,7 @@ import type {
   UiRequest,
   UiResponse,
 } from "./types.ts";
-import { PHASES, type Phase } from "./types.ts";
+import { ModelError, PHASES, type Phase } from "./types.ts";
 import { DELIVERY_KEY, DELIVERY_NODE_KEY, UPDATE_BASE_KEY, UPDATE_NODE_KEY, inDelivery, inUpdate, prUrlOf } from "./state.ts";
 
 export interface RunnerOptions {
@@ -703,7 +703,7 @@ export class WorkflowRunner {
    */
   private failEnclosingChild(node: WorkflowNode, stage: StageRecord | undefined, err: unknown): string {
     const house = innermostHouse(node);
-    if (err instanceof CancelledError || this.cancelled || !house) throw err;
+    if (err instanceof CancelledError || err instanceof ModelError || this.cancelled || !house) throw err;
     const message = (err as Error).message;
     if (stage) {
       stage.error = message;
@@ -874,6 +874,9 @@ export class WorkflowRunner {
         if (attempt < attempts) await new Promise((r) => setTimeout(r, Math.min(5000, 500 * 2 ** (attempt - 1))));
       }
     }
+    // A failing model call would fail every following agent stage the same way: stop the run
+    // with the real cause instead of routing on until a visit limit hides it.
+    if (lastError instanceof ModelError) throw lastError;
     const status: Outcome = bool(node.attrs, "allow_partial") ? "partially_succeeded" : "failed";
     stage.error = lastError?.message;
     return { outcome: { status, failureReason: lastError?.message ?? "unknown error" }, summary: "error" };

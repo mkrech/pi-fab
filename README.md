@@ -89,6 +89,8 @@ Relative paths are relative to the repo; `--worktrees=<dir>` works too. A direct
 
 If a command node fails and its output contains a line `FAIL: …`, `ERROR: …` or `Fehler: …`, the card shows that line instead of just `exit 1`.
 
+Before a run starts, pi-board sends one tiny prompt to each model its workflow uses (a successful check counts for ten minutes), so an expired login, a quota or an unknown model ID is reported in the new-run dialog, before a worktree is created. If a model call fails during a run (e.g. `403 Forbidden` from the provider), the stage fails after its retries and the run stops with the provider's error, instead of the empty answer counting as done and the checks failing until a visit limit.
+
 ### Updating a run
 
 Runs started from the same base branch may change the same files, e.g. tickets 02, 03 and 04 that all extend the table ticket 01 created. Once one of them is merged, the others are behind the base, and merging them could conflict or break what landed. The board checks every finished run against the base after each merge (git merge-tree, nothing is touched):

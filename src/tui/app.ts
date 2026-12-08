@@ -154,6 +154,8 @@ export class BoardApp implements Component, Focusable {
       (req) => {
         void (async () => {
           try {
+            // createRun first sends a tiny prompt to each model of the workflow (a few seconds)
+            this.notify("Checking the workflow's models …");
             const state = await this.manager.createRun(req.workflowPath, req.title, req.inputs);
             this.dialog = undefined;
             this.selectedId = state.id;

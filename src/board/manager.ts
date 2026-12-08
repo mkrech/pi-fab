@@ -16,6 +16,8 @@ import { DELIVERY_UNAVAILABLE, type LoadResult, UPDATE_UNAVAILABLE, deliveryUnav
 import { hasErrors } from "../workflow/validate.ts";
 import { placeholders } from "../workflow/template.ts";
 import { type Workflow, bool, parseDuration, str } from "../workflow/model.ts";
+import { type ModelRef, describeModel, modelKey, workflowModels } from "../workflow/models.ts";
+import { checkModel } from "../exec/pi-rpc.ts";
 
 export const BOARD_DIR = ".board";
 const MAX_LOG = 3000;
@@ -49,7 +51,16 @@ export interface ManagerOptions {
    * to the repo. Existing runs keep their worktree.
    */
   worktreeDir?: string;
+  /**
+   * Checks one model before a run starts (throws with the provider's error). Default: a tiny
+   * prompt through pi, but only with the real executors; custom executors (demo, tests) skip it
+   * unless they pass their own check.
+   */
+  checkModel?: (ref: ModelRef, cwd: string) => Promise<void>;
 }
+
+/** How long a successful model check counts, so starting several runs costs one request */
+const MODEL_CHECK_TTL_MS = 10 * 60_000;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const BUNDLED_WORKFLOWS = resolve(HERE, "../../examples/workflows");
@@ -88,6 +99,8 @@ export class RunManager {
   readonly repoName: string;
   private readonly options: ManagerOptions;
   private readonly runs = new Map<string, ManagedRun>();
+  /** Time of the last successful check per model (modelKey) */
+  private readonly modelsChecked = new Map<string, number>();
   private readonly listeners = new Set<() => void>();
   private readonly persistTimers = new Map<string, NodeJS.Timeout>();
   private notifyScheduled = false;
@@ -305,6 +318,8 @@ export class RunManager {
     if (bool(workflow.attrs, "pull_request") && !workflow.delivery) {
       throw new Error(`pull_request=true, but the delivery as PR/MR is unavailable: ${deliveryUnavailableReason(load)}`);
     }
+    // before the worktree: a model that cannot be reached fails here, in the start dialog
+    await this.checkModels(workflow, inputs);
     this.ensureBoardDirs();
 
     const id = shortId();
@@ -339,6 +354,23 @@ export class RunManager {
     this.runs.set(id, managed);
     this.startRunner(managed, workflow);
     return state;
+  }
+
+  /** Checks every model the workflow uses (in parallel); throws with the first failure */
+  async checkModels(workflow: Workflow, inputs: Record<string, string>): Promise<void> {
+    const check = this.options.checkModel
+      ?? (this.options.executors ? undefined : (ref: ModelRef, cwd: string) => checkModel({ cwd, ...ref, ...(this.options.piCommand ? { command: this.options.piCommand } : {}) }));
+    if (!check) return;
+    const now = Date.now();
+    const due = workflowModels(workflow, { inputs, vars: {} }).filter((ref) => now - (this.modelsChecked.get(modelKey(ref)) ?? 0) > MODEL_CHECK_TTL_MS);
+    const results = await Promise.allSettled(due.map((ref) => check(ref, this.repo)));
+    const failed: string[] = [];
+    results.forEach((r, i) => {
+      const ref = due[i]!;
+      if (r.status === "fulfilled") this.modelsChecked.set(modelKey(ref), Date.now());
+      else failed.push(`${describeModel(ref)}: ${(r.reason as Error).message}`);
+    });
+    if (failed.length > 0) throw new Error(`Model not reachable, run not started. ${failed.join("; ")}`);
   }
 
   /** Can this run be resumed? Otherwise returns the reason */

@@ -5,7 +5,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
-import type { LlmResult, LlmSession, LlmSessionOptions, RunStats, UiRequest } from "../engine/types.ts";
+import { type LlmResult, type LlmSession, type LlmSessionOptions, ModelError, type RunStats, type UiRequest } from "../engine/types.ts";
 import { KILL_GRACE_MS, signalProcessGroup } from "./process-group.ts";
 
 export interface PiRpcOptions {
@@ -284,9 +284,22 @@ export class PiSession implements LlmSession {
         log({ kind: "tool_end", text: `${event.isError ? "✗" : "✓"} ${tail.join(" ⏎ ").slice(0, 300)}` });
         break;
       }
-      case "auto_retry_start":
+      case "auto_retry_start": {
+        // the cause right away, not only after pi gave up retrying
+        const why = typeof event.errorMessage === "string" ? `: ${event.errorMessage}` : "";
+        const count = typeof event.attempt === "number" && typeof event.maxAttempts === "number" ? ` ${event.attempt}/${event.maxAttempts}` : "";
+        log({ kind: "error", text: `Model error, pi retries${count}${why}` });
+        break;
+      }
+      case "message_end": {
+        const message = event.message as Json | undefined;
+        if (message?.role === "assistant" && message.stopReason === "error") {
+          log({ kind: "error", text: `Model error: ${typeof message.errorMessage === "string" ? message.errorMessage : "unknown error"}` });
+        }
+        break;
+      }
       case "compaction_start":
-        log({ kind: "info", text: String(event.type).replace(/_/g, " ") });
+        log({ kind: "info", text: "compaction start" });
         break;
     }
   }
@@ -299,10 +312,17 @@ export class PiSession implements LlmSession {
     // and the catch keeps a later rejection from becoming an unhandled rejection, which would end
     // the whole board process (the await below still sees the rejection).
     let off: () => void = () => {};
+    // The last assistant message of this prompt: if the model call itself failed (auth, quota,
+    // network), pi ends with stopReason "error" and an empty text. That must fail the stage,
+    // otherwise the workflow treats the empty answer as success.
+    let lastAssistant: Json | undefined;
     try {
       const settled = new Promise<{ aborted: boolean }>((resolve, reject) => {
         off = this.proc.onEvent((event) => {
-          if (event.type === "agent_settled") {
+          if (event.type === "message_end") {
+            const message = event.message as Json | undefined;
+            if (message?.role === "assistant") lastAssistant = message;
+          } else if (event.type === "agent_settled") {
             off();
             resolve({ aborted: event.aborted === true });
           } else if (event.type === "__exit") {
@@ -315,6 +335,11 @@ export class PiSession implements LlmSession {
       const data = (await this.proc.request({ type: "prompt", message: text })) as { disposition?: string } | undefined;
       if (data?.disposition === "handled") return { text: "", aborted: false };
       const { aborted } = await settled;
+      if (!aborted && lastAssistant?.stopReason === "error") {
+        await this.refreshStats();
+        const reason = typeof lastAssistant.errorMessage === "string" ? lastAssistant.errorMessage : "unknown error";
+        throw new ModelError(`Model call failed: ${reason}`);
+      }
       const last = (await this.proc.request({ type: "get_last_assistant_text" }).catch(() => null)) as
         | { text?: string | null }
         | string
@@ -355,5 +380,74 @@ export class PiSession implements LlmSession {
 
   async close(): Promise<void> {
     await this.proc.stop();
+  }
+}
+
+export interface ModelCheckOptions {
+  cwd: string;
+  provider?: string;
+  model?: string;
+  command?: string;
+  timeoutMs?: number;
+}
+
+/**
+ * Sends one tiny prompt to the model, so auth, quota or an unknown model fail before a run starts
+ * and not in its first stage. pi has no RPC command that checks credentials, only a real request
+ * shows them. No tools, no session file, no automatic retries: one quick answer or the error.
+ * Throws a ModelError with pi's error message.
+ */
+export async function checkModel(options: ModelCheckOptions): Promise<void> {
+  const args = ["--no-session", "--no-tools", "--no-skills", "--no-context-files"];
+  if (options.provider) args.push("--provider", options.provider);
+  if (options.model) args.push("--model", options.model);
+  const proc = new PiRpcProcess({ cwd: options.cwd, args, ...(options.command ? { command: options.command } : {}) });
+  const timeoutMs = options.timeoutMs ?? 60_000;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let off: () => void = () => {};
+  try {
+    try {
+      await proc.start();
+    } catch (err) {
+      throw new ModelError(`pi could not start the model: ${(err as Error).message}`);
+    }
+    // pi accepts an unknown model ID as a "custom model id" (the Kiro provider then uses auto):
+    // a typo in the stylesheet would pass the check and run with another model
+    if (options.model) {
+      const available = (await proc.request({ type: "get_available_models" }).catch(() => undefined)) as
+        | { models?: { id?: string; provider?: string }[] }
+        | undefined;
+      const models = available?.models;
+      if (Array.isArray(models) && models.length > 0 && !models.some((m) => m.id === options.model && (!options.provider || m.provider === options.provider))) {
+        const wanted = [options.provider, options.model].filter(Boolean).join("/");
+        throw new ModelError(`pi does not know the model ${wanted} (see pi --list-models)`);
+      }
+    }
+    await proc.request({ type: "set_auto_retry", enabled: false }).catch(() => {});
+    let lastAssistant: Json | undefined;
+    const settled = new Promise<void>((resolve, reject) => {
+      off = proc.onEvent((event) => {
+        if (event.type === "message_end") {
+          const message = event.message as Json | undefined;
+          if (message?.role === "assistant") lastAssistant = message;
+        } else if (event.type === "agent_settled") resolve();
+        else if (event.type === "__exit") reject(new ModelError("pi exited during the model check"));
+      });
+      timer = setTimeout(() => reject(new ModelError(`no answer within ${Math.round(timeoutMs / 1000)}s`)), timeoutMs);
+    });
+    settled.catch(() => {});
+    try {
+      await proc.request({ type: "prompt", message: "Reply with exactly: ok" });
+    } catch (err) {
+      throw new ModelError((err as Error).message);
+    }
+    await settled;
+    if (lastAssistant?.stopReason === "error") {
+      throw new ModelError(typeof lastAssistant.errorMessage === "string" ? lastAssistant.errorMessage : "unknown error");
+    }
+  } finally {
+    if (timer) clearTimeout(timer);
+    off();
+    await proc.stop().catch(() => {});
   }
 }

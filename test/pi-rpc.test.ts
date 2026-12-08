@@ -4,8 +4,8 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import type { LlmSessionOptions } from "../src/engine/types.ts";
-import { PiRpcProcess, PiSession } from "../src/exec/pi-rpc.ts";
+import { type LlmSessionOptions, ModelError } from "../src/engine/types.ts";
+import { PiRpcProcess, PiSession, checkModel } from "../src/exec/pi-rpc.ts";
 
 // A fake `pi --mode rpc`: answers commands as JSON lines. FAKE_PI_MODE decides how it answers a
 // prompt, FAKE_PI_SLEEP starts a `sleep` child like a dev server started by pi's bash tool.
@@ -25,6 +25,9 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       if (mode === "fail") return send({ type: "response", id: cmd.id, success: false, error: "boom" });
       if (mode === "handled") return ok({ disposition: "handled" });
       ok({});
+      if (mode === "model-error") {
+        send({ type: "message_end", message: { role: "assistant", content: [], stopReason: "error", errorMessage: "403 Forbidden" } });
+      }
       return send({ type: "agent_settled", aborted: false });
     case "get_last_assistant_text":
       return ok({ text: "done" });
@@ -112,6 +115,30 @@ describe("PiSession.prompt leaves no unhandled rejection", () => {
     await session.close();
     await settle();
     assert.deepEqual(rejections, []);
+  });
+
+  it("a failed model call (stopReason error) rejects with ModelError instead of an empty success", T, async () => {
+    rejections.length = 0;
+    const session = await PiSession.open(sessionOptions({ FAKE_PI_MODE: "model-error" }), dir, fakePi);
+    await assert.rejects(session.prompt("hello"), (err: Error) => err instanceof ModelError && /403 Forbidden/.test(err.message));
+    await session.close();
+    await settle();
+    assert.deepEqual(rejections, []);
+  });
+});
+
+describe("checkModel", () => {
+  it("passes when the model answers", T, async () => {
+    await checkModel({ cwd: dir, provider: "kiro", model: "m", command: fakePi });
+  });
+
+  it("rejects with the provider's error message", T, async () => {
+    process.env.FAKE_PI_MODE = "model-error";
+    try {
+      await assert.rejects(checkModel({ cwd: dir, command: fakePi }), (err: Error) => err instanceof ModelError && /403 Forbidden/.test(err.message));
+    } finally {
+      delete process.env.FAKE_PI_MODE;
+    }
   });
 });
 

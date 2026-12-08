@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { WorkflowRunner } from "../src/engine/runner.ts";
 import { createRunState } from "../src/engine/state.ts";
-import type { CommandOptions, Executors, LlmSessionOptions, RunState } from "../src/engine/types.ts";
+import { type CommandOptions, type Executors, type LlmSessionOptions, ModelError, type RunState } from "../src/engine/types.ts";
 import { loadWorkflowSource } from "../src/workflow/load.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,6 +16,8 @@ interface Script {
   commands?: Record<string, number[]>;
   /** Nodes whose prompt hangs until cancelled (to interrupt in the middle of a stage) */
   hang?: string[];
+  /** Nodes whose model call fails (like a 403 from the provider) */
+  modelError?: string[];
 }
 
 interface Recorder {
@@ -51,6 +53,7 @@ function mockExecutors(
             await new Promise<void>((resolve) => (release = resolve));
             return { text: "", aborted: true };
           }
+          if (script.modelError?.includes(nodeId)) throw new ModelError("Model call failed: 403 Forbidden");
           const answers = llm[nodeId];
           const answer = answers && answers.length > 0 ? answers.shift()! : "ok";
           options.onStats({ tokens: 100, cost: 0.01 });
@@ -594,6 +597,25 @@ describe("WorkflowRunner", () => {
     assert.equal(final.status, "failed");
     assert.equal(rec.prompts.length, 2);
     assert.match(rec.prompts[1]!.text, /no valid routing JSON/);
+  });
+
+  it("stops the run on a failed model call instead of looping through the fix edge", async () => {
+    // The shape of ImplementTicket: failed checks route to fix, fix routes back unconditionally
+    const { runner, state, rec } = setup(
+      `digraph T { graph [max_node_visits=4] start [shape=Mdiamond] exit [shape=Msquare]
+        implement [prompt="implement"] fix [prompt="fix"] checks [script="check"]
+        start -> implement -> checks
+        checks -> exit [condition="outcome=succeeded"]
+        checks -> fix
+        fix -> checks }`,
+      { modelError: ["implement"], commands: { check: [1, 1, 1, 1] } },
+    );
+    const final = await runner.run();
+    assert.equal(final.status, "failed");
+    assert.match(final.error ?? "", /403 Forbidden/);
+    assert.deepEqual(rec.commands, [], "checks must not run after the model call failed");
+    assert.equal(state.history.at(-1)?.nodeId, "implement");
+    assert.equal(state.history.at(-1)?.status, "failed");
   });
 
   it("evaluates conditional nodes with the outcome of the previous stage", async () => {

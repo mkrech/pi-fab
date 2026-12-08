@@ -125,6 +125,41 @@ describe("RunManager with git", () => {
     assert.equal(manager.list().length, 0);
   });
 
+  it("checks the workflow's models before the worktree and refuses the run if one fails", async () => {
+    const repo = makeRepo();
+    writeFileSync(
+      join(repo, ".board", "workflows", "models.fabro"),
+      `digraph Models {
+        graph [goal="{{ inputs.task }}", model_stylesheet="* { provider: kiro; model: claude-sonnet-5-5; } #review { model: claude-opus-5-5; }"]
+        start [shape=Mdiamond] exit [shape=Msquare]
+        implement [prompt="Build"] fix [prompt="Fix"] review [prompt="Review"]
+        start -> implement -> fix -> review -> exit
+      }`,
+    );
+    const checked: string[] = [];
+    let fail = true;
+    const manager = new RunManager({
+      repo,
+      executors: fakeExecutors,
+      async checkModel(ref) {
+        checked.push(`${ref.provider}/${ref.model}`);
+        if (fail && ref.model === "claude-opus-5-5") throw new Error("403 Forbidden");
+      },
+    });
+    const info = manager.listWorkflows().find((w) => w.name === "Models")!;
+    await assert.rejects(manager.createRun(info.path, "X", { task: "X" }), /Model not reachable.*kiro\/claude-opus-5-5: 403 Forbidden/);
+    assert.deepEqual(checked.sort(), ["kiro/claude-opus-5-5", "kiro/claude-sonnet-5-5"], "each model once");
+    assert.equal(manager.list().length, 0, "no run");
+    assert.equal(git(repo, "worktree", "list").trim().split("\n").length, 1, "no worktree");
+
+    // Sonnet passed and counts for a while: the next start only checks Opus again
+    fail = false;
+    checked.length = 0;
+    const state = await manager.createRun(info.path, "X", { task: "X" });
+    assert.deepEqual(checked, ["kiro/claude-opus-5-5"]);
+    await waitFor(() => state.status !== "running");
+  });
+
   it("aborts on merge conflicts without touching the repo", async () => {
     const repo = makeRepo();
     const manager = new RunManager({ repo, executors: fakeExecutors });
