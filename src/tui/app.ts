@@ -136,6 +136,14 @@ export class BoardApp implements Component, Focusable {
 
   // ---------------------------------------------------------------- Actions
 
+  /** c: check the models again (after renewing a login, without restarting the board) */
+  private async recheckModels(): Promise<void> {
+    this.notify("Checking the models …");
+    const result = await this.manager.checkAllModels();
+    if (result.state === "failed") this.notify(`Model not reachable: ${result.failures.map((f) => `${f.model}: ${f.error}`).join("; ")}`, "error");
+    else this.notify(`Models ok: ${result.state === "ok" ? result.models.join(", ") || "none" : ""}`);
+  }
+
   /** s on a ticket: the new-run dialog with implement-ticket, the ticket's title and path filled in */
   private startTicket(ticket: Ticket | undefined): void {
     if (!ticket) return;
@@ -154,8 +162,6 @@ export class BoardApp implements Component, Focusable {
       (req) => {
         void (async () => {
           try {
-            // createRun first sends a tiny prompt to each model of the workflow (a few seconds)
-            this.notify("Checking the workflow's models …");
             const state = await this.manager.createRun(req.workflowPath, req.title, req.inputs);
             this.dialog = undefined;
             this.selectedId = state.id;
@@ -546,6 +552,7 @@ export class BoardApp implements Component, Focusable {
       else this.openDetail(this.selectedRunId());
     } else if (data === "s" && this.selectedTicket()) this.startTicket(this.selectedTicket());
     else if (data === "n") this.openNewRun();
+    else if (data === "c") void this.recheckModels();
     else if (data === "/") this.filterActive = true;
     else if (matchesKey(data, "escape")) this.filter = "";
     else if (data === "q") this.confirmQuit();
@@ -673,6 +680,7 @@ export class BoardApp implements Component, Focusable {
           repoLabel: this.demo ? "simulated runs, no pi, no tokens" : this.manager.repo.replace(homedir(), "~"),
           now,
           demo: this.demo,
+          models: this.manager.models,
           ...(this.selectedId ? { selectedId: this.selectedId } : {}),
         };
         lines = renderBoard(model, width, height);

@@ -373,7 +373,7 @@ export class NewRunDialog implements Dialog {
     }
     if (this.error) lines.push("", c.red(this.error));
     lines.push("");
-    if (this.starting) lines.push(c.orange("Starting … (checking the workflow's models, creating the worktree)"));
+    if (this.starting) lines.push(c.orange("Starting … (creating the worktree)"));
     lines.push(c.gray(this.starting ? "esc close (the run still starts)" : "←→ select workflow · tab/↑↓ field · ⏎ next/start · esc cancel"));
     return box(lines.map((l) => ` ${l}`), w, { border: c.lightBlue, title: c.white("New run") });
   }

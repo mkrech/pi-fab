@@ -59,8 +59,12 @@ export interface ManagerOptions {
   checkModel?: (ref: ModelRef, cwd: string) => Promise<void>;
 }
 
-/** How long a successful model check counts, so starting several runs costs one request */
-const MODEL_CHECK_TTL_MS = 10 * 60_000;
+/** State of the models the board's workflows use, checked once when the board starts */
+export type ModelCheckState =
+  | { state: "unchecked" }
+  | { state: "checking" }
+  | { state: "ok"; models: string[]; at: number }
+  | { state: "failed"; failures: { model: string; error: string }[]; at: number };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const BUNDLED_WORKFLOWS = resolve(HERE, "../../examples/workflows");
@@ -99,8 +103,9 @@ export class RunManager {
   readonly repoName: string;
   private readonly options: ManagerOptions;
   private readonly runs = new Map<string, ManagedRun>();
-  /** Time of the last successful check per model (modelKey) */
-  private readonly modelsChecked = new Map<string, number>();
+  /** Result of the model check (checkAllModels); runs are refused only while it says failed */
+  private modelState: ModelCheckState = { state: "unchecked" };
+  private modelCheck: Promise<ModelCheckState> | undefined;
   /** Tickets whose run is being created right now (createRun awaits the model check) */
   private readonly startingTickets = new Set<string>();
   private readonly listeners = new Set<() => void>();
@@ -337,8 +342,14 @@ export class RunManager {
     if (bool(workflow.attrs, "pull_request") && !workflow.delivery) {
       throw new Error(`pull_request=true, but the delivery as PR/MR is unavailable: ${deliveryUnavailableReason(load)}`);
     }
-    // before the worktree: a model that cannot be reached fails here, in the start dialog
-    await this.checkModels(workflow, inputs);
+    // the models were checked when the board started; only after a failure is a run refused, and
+    // the check repeated first, so a renewed login works without restarting the board
+    if (this.modelState.state === "failed") {
+      const result = await this.checkAllModels();
+      if (result.state === "failed") {
+        throw new Error(`Model not reachable, run not started. ${result.failures.map((f) => `${f.model}: ${f.error}`).join("; ")} (c checks again)`);
+      }
+    }
     this.ensureBoardDirs();
 
     const id = shortId();
@@ -375,21 +386,50 @@ export class RunManager {
     return state;
   }
 
-  /** Checks every model the workflow uses (in parallel); throws with the first failure */
-  async checkModels(workflow: Workflow, inputs: Record<string, string>): Promise<void> {
+  /** State of the model check, for the board's header */
+  get models(): ModelCheckState {
+    return this.modelState;
+  }
+
+  /**
+   * Check every model the board's workflows use (repo and bundled ones), each once and in
+   * parallel: a tiny prompt through pi (see checkModel). The board runs it in the background when
+   * it starts and again on c; a run start waits for it only after a failure. Concurrent calls
+   * share one check. Without a check function (demo, tests with their own executors) all count ok.
+   */
+  checkAllModels(): Promise<ModelCheckState> {
+    if (this.modelCheck) return this.modelCheck;
     const check = this.options.checkModel
       ?? (this.options.executors ? undefined : (ref: ModelRef, cwd: string) => checkModel({ cwd, ...ref, ...(this.options.piCommand ? { command: this.options.piCommand } : {}) }));
-    if (!check) return;
-    const now = Date.now();
-    const due = workflowModels(workflow, { inputs, vars: {} }).filter((ref) => now - (this.modelsChecked.get(modelKey(ref)) ?? 0) > MODEL_CHECK_TTL_MS);
-    const results = await Promise.allSettled(due.map((ref) => check(ref, this.repo)));
-    const failed: string[] = [];
-    results.forEach((r, i) => {
-      const ref = due[i]!;
-      if (r.status === "fulfilled") this.modelsChecked.set(modelKey(ref), Date.now());
-      else failed.push(`${describeModel(ref)}: ${(r.reason as Error).message}`);
-    });
-    if (failed.length > 0) throw new Error(`Model not reachable, run not started. ${failed.join("; ")}`);
+    const run = async (): Promise<ModelCheckState> => {
+      const refs = new Map<string, ModelRef>();
+      for (const info of this.listWorkflows()) {
+        if (!info.load.workflow || hasErrors(info.load.diagnostics)) continue;
+        for (const ref of workflowModels(info.load.workflow, { inputs: {}, vars: {} })) refs.set(modelKey(ref), ref);
+      }
+      const list = [...refs.values()];
+      if (!check || list.length === 0) return { state: "ok", models: list.map(describeModel), at: Date.now() };
+      this.modelState = { state: "checking" };
+      this.notify();
+      const results = await Promise.allSettled(list.map((ref) => check(ref, this.repo)));
+      const failures = results.flatMap((r, i) => (r.status === "rejected" ? [{ model: describeModel(list[i]!), error: (r.reason as Error).message }] : []));
+      return failures.length > 0 ? { state: "failed", failures, at: Date.now() } : { state: "ok", models: list.map(describeModel), at: Date.now() };
+    };
+    this.modelCheck = run().then(
+      (result) => {
+        this.modelState = result;
+        this.modelCheck = undefined;
+        this.notify();
+        return result;
+      },
+      (err: Error) => {
+        this.modelState = { state: "failed", failures: [{ model: "?", error: err.message }], at: Date.now() };
+        this.modelCheck = undefined;
+        this.notify();
+        return this.modelState;
+      },
+    );
+    return this.modelCheck;
   }
 
   /** Can this run be resumed? Otherwise returns the reason */

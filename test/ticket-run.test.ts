@@ -183,12 +183,18 @@ describe("starting a ticket twice", () => {
     const repo = tempRepo({ ".scratch/calc/issues/01-add.md": TICKET });
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => (release = r));
+    let failing = true;
     const manager = new RunManager({
       repo,
       executors: () => ({ openSession: () => new Promise(() => {}), runCommand: runShell }),
-      // the model check takes a while, as with a real provider
-      checkModel: () => gate,
+      // after a failed check a start checks again, which takes a while, as with a real provider
+      checkModel: async () => {
+        if (failing) throw new Error("403 Forbidden");
+        await gate;
+      },
     });
+    await manager.checkAllModels();
+    failing = false;
     const info = manager.listWorkflows().find((w) => w.name === TICKET_WORKFLOW)!;
     const inputs = { task: "01: Add", ticket: ".scratch/calc/issues/01-add.md" };
     const first = manager.createRun(info.path, "01: Add", inputs);
@@ -210,7 +216,7 @@ describe("starting a ticket twice", () => {
     dialog.handleInput("\x13");
     assert.equal(submits, 1);
     assert.equal(dialog.isStarting, true);
-    assert.match(strip(dialog.render(120)), /Starting … \(checking the workflow's models/);
+    assert.match(strip(dialog.render(120)), /Starting … \(creating the worktree\)/);
     dialog.setError("Model not reachable, run not started. kiro/x: 403 Forbidden");
     assert.equal(dialog.isStarting, false);
     assert.match(strip(dialog.render(120)), /403 Forbidden/);

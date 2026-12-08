@@ -3,6 +3,7 @@
 import { runForTicket, type Ticket } from "../board/backlog.ts";
 import { BOARD_COLUMNS, type BoardColumn, COLUMNS, type Column, columnFor, sortRuns } from "../board/columns.ts";
 import type { RunState } from "../engine/types.ts";
+import type { ModelCheckState } from "../board/manager.ts";
 import { COLUMN_COLOR, cardHints, diffText, elapsed, nodeBadge, statusLine } from "./cards.ts";
 import { box, c, fit, formatTotalCost, spread, wrapText } from "./draw.ts";
 
@@ -22,6 +23,21 @@ export interface BoardModel {
   repoLabel: string;
   now: number;
   demo: boolean;
+  /** Result of the model check when the board started (see RunManager.checkAllModels) */
+  models?: ModelCheckState;
+}
+
+/** The model check in the header: quiet when ok, a note while checking, red on a failure */
+function modelBadge(models: ModelCheckState | undefined): string {
+  if (!models) return "";
+  switch (models.state) {
+    case "checking":
+      return c.gray("  ◌ checking models …");
+    case "failed":
+      return c.red(`  ✗ ${models.failures.map((f) => `${f.model}: ${f.error}`).join("; ")}`) + c.gray("  c check again");
+    default:
+      return "";
+  }
 }
 
 export type Grouped = Record<Column, RunState[]>;
@@ -119,7 +135,7 @@ export function renderBoard(model: BoardModel, width: number, height: number): s
   const waiting = all.filter((r) => r.status === "waiting").length;
 
   const out: string[] = [];
-  const title = `${c.bold(c.lightBlue(" ◆ pi-board"))}  ${c.gray(model.repoLabel)}${model.demo ? c.orange("  DEMO") : ""}`;
+  const title = `${c.bold(c.lightBlue(" ◆ pi-board"))}  ${c.gray(model.repoLabel)}${model.demo ? c.orange("  DEMO") : ""}${modelBadge(model.models)}`;
   const stats = c.gray(`${running} running · `) + (waiting > 0 ? c.orange(`${waiting} waiting`) : c.gray("0 waiting")) + c.gray(` · ${formatTotalCost(all)} `);
   out.push(spread(title, stats, width));
   const filterLine = model.filterActive
@@ -170,7 +186,7 @@ export function renderBoard(model: BoardModel, width: number, height: number): s
   const inBacklog = BOARD_COLUMNS[model.selectedColumn]?.id === "backlog";
   const keys = inBacklog
     ? " ←→ column  ↑↓ ticket  ⏎ show ticket  s start run  n new run  / search  q quit"
-    : " ←→ column  ↑↓ card  ⏎ details  n new run  w watch  s steer  a answer  m merge  u update  p PR  r resume  f finish  b budget  d discard  x abort  / search  q quit";
+    : " ←→ column  ↑↓ card  ⏎ details  n new run  w watch  s steer  a answer  m merge  u update  p PR  r resume  f finish  b budget  d discard  x abort  c check models  / search  q quit";
   out.push(fit("", width));
   out.push(fit(c.gray(keys) + scrollHint, width));
   while (out.length < height) out.splice(out.length - 2, 0, " ".repeat(width));

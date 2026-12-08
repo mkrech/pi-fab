@@ -196,6 +196,9 @@ async function main(): Promise<number> {
   manager.loadPersisted();
   // finished runs: is the base branch ahead of them, would they conflict? (cards show it)
   void manager.refreshBaseStatus();
+  // the models of all workflows, once in the background: the header shows a failure, and runs are
+  // refused while it lasts (c checks again)
+  void manager.checkAllModels();
   await runTui(manager, false);
   return -1;
 }

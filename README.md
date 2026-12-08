@@ -81,6 +81,7 @@ Relative paths are relative to the repo; `--worktrees=<dir>` works too. A direct
 | `p` | deliver a successfully finished run as a pull/merge request instead of `m`: push, open the request, wait for CI ⇄ fix CI; also tries a failed delivery again. See [Pull requests](#pull-and-merge-requests) |
 | `d` | discard a finished run (deletes worktree and branch) |
 | `x` | cancel a running run (worktree is kept) |
+| `c` | check the workflows' models again (after renewing a login; the board checks them once when it starts) |
 | `/` | filter cards |
 | `r` | resume an interrupted or cancelled run at the current node |
 | `f` | finish: stop after the running version (soft stop; `x` cancels immediately) |
@@ -89,7 +90,7 @@ Relative paths are relative to the repo; `--worktrees=<dir>` works too. A direct
 
 If a command node fails and its output contains a line `FAIL: …`, `ERROR: …` or `Fehler: …`, the card shows that line instead of just `exit 1`.
 
-Before a run starts, pi-board sends one tiny prompt to each model its workflow uses (a successful check counts for ten minutes), so an expired login, a quota or an unknown model ID is reported in the new-run dialog, before a worktree is created. If a model call fails during a run (e.g. `403 Forbidden` from the provider), the stage fails after its retries and the run stops with the provider's error, instead of the empty answer counting as done and the checks failing until a visit limit.
+When the board starts, it sends one tiny prompt to each model its workflows use (repo and bundled ones, each model once, in the background), so an expired login, a quota or an unknown model ID shows in the header (`✗ kiro/…: 403 Forbidden  c check again`). While a model failed, a new run checks again first and is refused if it still fails, before a worktree is created; `c` checks again by hand, e.g. after renewing a login. Runs themselves start without a check. If a model call fails during a run (e.g. `403 Forbidden` from the provider), the stage fails after its retries and the run stops with the provider's error, instead of the empty answer counting as done and the checks failing until a visit limit.
 
 ### Updating a run
 

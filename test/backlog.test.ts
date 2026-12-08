@@ -152,6 +152,14 @@ describe("backlog on the board", () => {
     assert.match(text, /⏎ show ticket/, "footer names the ticket keys");
   });
 
+  it("shows the model check in the header: quiet when ok, a note while checking, red with c on a failure", () => {
+    const base = { runs: [], selectedColumn: 0, filter: "", filterActive: false, repoLabel: "~/calc", now: 0, demo: false };
+    const header = (models: Parameters<typeof renderBoard>[0]["models"]) => strip(renderBoard({ ...base, ...(models ? { models } : {}) }, 160, 20)).split("\n")[0]!;
+    assert.doesNotMatch(header({ state: "ok", models: ["pi default model"], at: 0 }), /model/);
+    assert.match(header({ state: "checking" }), /◌ checking models …/);
+    assert.match(header({ state: "failed", failures: [{ model: "kiro/claude-sonnet-5-5", error: "403 Forbidden" }], at: 0 }), /✗ kiro\/claude-sonnet-5-5: 403 Forbidden\s+c check again/);
+  });
+
   it("filters tickets with /", async () => {
     const tickets = openTickets(await loadTickets(repo(CALC)));
     const text = strip(renderBoard({ runs: [], tickets, selectedColumn: 0, filter: "divide", filterActive: false, repoLabel: "", now: 0, demo: false }, 160, 40));

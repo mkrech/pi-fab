@@ -125,7 +125,7 @@ describe("RunManager with git", () => {
     assert.equal(manager.list().length, 0);
   });
 
-  it("checks the workflow's models before the worktree and refuses the run if one fails", async () => {
+  it("checks the models of all workflows once, refuses runs only after a failure, and checks again then", async () => {
     const repo = makeRepo();
     writeFileSync(
       join(repo, ".board", "workflows", "models.fabro"),
@@ -142,22 +142,45 @@ describe("RunManager with git", () => {
       repo,
       executors: fakeExecutors,
       async checkModel(ref) {
-        checked.push(`${ref.provider}/${ref.model}`);
+        checked.push(ref.model ? `${ref.provider}/${ref.model}` : "default");
         if (fail && ref.model === "claude-opus-5-5") throw new Error("403 Forbidden");
       },
     });
-    const info = manager.listWorkflows().find((w) => w.name === "Models")!;
-    await assert.rejects(manager.createRun(info.path, "X", { task: "X" }), /Model not reachable.*kiro\/claude-opus-5-5: 403 Forbidden/);
-    assert.deepEqual(checked.sort(), ["kiro/claude-opus-5-5", "kiro/claude-sonnet-5-5"], "each model once");
-    assert.equal(manager.list().length, 0, "no run");
+    assert.equal(manager.models.state, "unchecked");
+
+    // at board start: every model of every workflow once, in parallel (the bundled ones use the default)
+    const first = manager.checkAllModels();
+    const again = manager.checkAllModels();
+    assert.equal(first, again, "concurrent calls share one check");
+    const result = await first;
+    assert.deepEqual(checked.sort(), ["default", "kiro/claude-opus-5-5", "kiro/claude-sonnet-5-5"]);
+    assert.equal(result.state, "failed");
+    assert.deepEqual(result.state === "failed" && result.failures, [{ model: "kiro/claude-opus-5-5", error: "403 Forbidden" }]);
+
+    // while it failed, a start checks again first and is refused before a worktree exists
+    const info = manager.listWorkflows().find((w) => w.name === "Mini")!;
+    checked.length = 0;
+    await assert.rejects(manager.createRun(info.path, "X", { task: "X" }), /Model not reachable, run not started\. kiro\/claude-opus-5-5: 403 Forbidden \(c checks again\)/);
+    assert.equal(checked.length, 3, "checked again before refusing");
+    assert.equal(manager.list().length, 0);
     assert.equal(git(repo, "worktree", "list").trim().split("\n").length, 1, "no worktree");
 
-    // Sonnet passed and counts for a while: the next start only checks Opus again
+    // the login was renewed: the next start checks again, passes, and later starts do not check at all
     fail = false;
     checked.length = 0;
-    const state = await manager.createRun(info.path, "X", { task: "X" });
-    assert.deepEqual(checked, ["kiro/claude-opus-5-5"]);
-    await waitFor(() => state.status !== "running");
+    const a = await manager.createRun(info.path, "A", { task: "A" });
+    assert.equal(checked.length, 3);
+    assert.equal(manager.models.state, "ok");
+    checked.length = 0;
+    const b = await manager.createRun(info.path, "B", { task: "B" });
+    assert.deepEqual(checked, [], "no check per run");
+    await waitFor(() => a.status !== "running" && b.status !== "running");
+  });
+
+  it("without a check function (demo, own executors) the models count as ok and nothing is checked", async () => {
+    const manager = new RunManager({ repo: makeRepo(), executors: fakeExecutors });
+    const result = await manager.checkAllModels();
+    assert.equal(result.state, "ok");
   });
 
   it("aborts on merge conflicts without touching the repo", async () => {
