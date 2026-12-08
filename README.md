@@ -1,21 +1,22 @@
 # pi-board
 
-A Kanban board in the terminal that runs workflows in the style of [Fabro](https://docs.fabro.sh) with the pi coding agent. You describe the flow as a DOT graph. pi-board creates a git worktree per run and starts pi processes over RPC for the LLM stages. Runs appear as cards in the Working, Pending, Verify and Merge columns. Fabro calls its model a *dark software factory* – humans define specs, gates and verification, the factory handles the rest; pi-board brings this approach to the terminal.
+A Kanban board in the terminal that runs workflows in the style of [Fabro](https://docs.fabro.sh) with the pi coding agent. You describe the flow as a DOT graph. pi-board creates a git worktree per run and starts pi processes over RPC for the LLM stages. Runs appear as cards in the Working, Pending, Verify and Merge columns; a Backlog column on the left shows the repo's tickets, which start a run with one key. Fabro calls its model a *dark software factory* – humans define specs, gates and verification, the factory handles the rest; pi-board brings this approach to the terminal.
 
 ```
- ◆ pi-board  ~/projects/api-server                                    2 running · 1 waiting · $0.42 +?
-┌▶───────────────────────────┐ ┌────────────────────────────┐ ┌────────────────────────────┐
-│api-server #b061f6       2m │ │shared-types #43bafa     6m │ │cli-tools #7266af     1h 5m │
-│Add rate limiting to auth   │ │Export utility type helpers │ │Add --verbose flag          │
-│Feature › approve           │ │Quick › fix ⟳2              │ │Quick › exit                │
-│? Accept plan?              │ │✗ checks: exit 1 → fix      │ │✓ checks · ✓ ready to merge │
-│±0                [a]nswer  │ │+183 -31  [w]atch [s]teer   │ │+56 -12   [m]erge [d]iscard │
-└────────────────────────────┘ └────────────────────────────┘ └────────────────────────────┘
+ ◆ pi-board  ~/tmp/calc                                                                                                 1 running · 1 waiting · $0.31
+ ● Backlog 2                   ● Working 1                   ● Pending 1                   ● Verify 0                    ● Merge 1
+┌▶──────────────────────────┐ ┌───────────────────────────┐ ┌───────────────────────────┐   –                           ┌───────────────────────────┐
+│calc-cli · 03         ☐ 0/5│ │calc #b061f6         2m 00s│ │api #43bafa          6m 00s│                               │calc #7266af         1h 04m│
+│divide, with a clear error │ │02: subtract and multiply  │ │Add rate limiting to auth  │                               │04: Result formatting      │
+│● ready-for-agent          │ │ImplementTicket › implement│ │Feature › approve          │                               │ImplementTicket › exit     │
+│                           │ │⠧ pi · 41k tok · $0.31     │ │? Accept plan?             │                               │⚠ conflicts with main: cal…│
+│           [⏎] show [s]tart│ │±0          [w]atch [s]teer│ │±0                 [a]nswer│                               │+5… [u]pdate [p]r [d]iscard│
+└───────────────────────────┘ └───────────────────────────┘ └───────────────────────────┘                               └───────────────────────────┘
 ```
 
 ## Quick start
 
-You need Node ≥ 22.18, git ≥ 2.38 (for `git merge-tree --write-tree`), and a configured pi (`pi` in PATH).
+You need Node ≥ 22.18, git ≥ 2.38 (for `git merge-tree --write-tree`), and a configured pi (`pi` in PATH; another command with `--pi <command>` or `PI_BOARD_PI`).
 
 ```bash
 cd pi-board
@@ -71,22 +72,24 @@ Relative paths are relative to the repo; `--worktrees=<dir>` works too. A direct
 |---|---|
 | `←→` `↑↓` (or `hjkl`) | select column and card (the first column is the [backlog](#backlog)) |
 | `n` | new run: choose workflow (`←→`), enter task and further fields; `esc` cancels |
+| `s` on a ticket | start a run for it (see [Backlog](#backlog)) |
 | `⏎` | details: execution path, stage outputs, gate answers (✎ = with note); on a ticket in the backlog: the ticket |
 | `w` / `s` | watch: live stream from pi. Input is sent with `⏎` as steer, toggled with `tab` as follow-up |
 | `a` | answer an open question (human gate or dialog of a pi extension), optionally with a note via `tab` |
 | `D` | diff of the run against the base |
 | `m` | merge a successfully finished run (`--no-ff`), remove worktree and branch; if the base branch moved since the run started, it offers `u` first; on conflicts, or if the run creates a file that is unversioned in the repo (e.g. an old `.board/check.sh`), nothing is changed |
-| `s` on a ticket | start a run for it (see [Backlog](#backlog)) |
 | `u` | update a finished run with its base branch: merge the base in, an agent resolves conflicts, checks and review run again, see [Updating a run](#updating-a-run) |
 | `p` | deliver a successfully finished run as a pull/merge request instead of `m`: push, open the request, wait for CI ⇄ fix CI; also tries a failed delivery again. See [Pull requests](#pull-and-merge-requests) |
 | `d` | discard a finished run (deletes worktree and branch) |
 | `x` | cancel a running run (worktree is kept) |
-| `c` | check the workflows' models again (after renewing a login; the board checks them once when it starts) |
-| `/` | filter cards |
+| `/` | filter cards and tickets |
 | `r` | resume an interrupted or cancelled run at the current node |
 | `f` | finish: stop after the running version (soft stop; `x` cancels immediately) |
 | `b` | change the time budget, absolute (`45m`) or relative (`+15m`) |
+| `c` | check the workflows' models again (after renewing a login; the board checks them once when it starts) |
 | `q` | quit; active runs are cancelled after confirmation and shown as "interrupted" on the next start |
+
+In the answer dialog, details, diff and ticket view: `⇧↑↓` and `ctrl+u/d` scroll half a page (`ctrl+u/d` not while typing a note), `PgUp`/`PgDn` a page; diff and ticket view also `space`/`b` and `g`/`G` (top/bottom). Agent responses (plans, reviews) show as Markdown; command output stays plain text.
 
 If a command node fails and its output contains a line `FAIL: …`, `ERROR: …` or `Fehler: …`, the card shows that line instead of just `exit 1`.
 
@@ -229,6 +232,7 @@ digraph Quick {
 | `phase="plan"`, `"work"`, `"verify"` (pi-board) | column while the node runs: `plan` and `work` in Working, `verify` in Verify; from the first `verify` the card stays in Verify, except for `plan`. Without it: command nodes are `verify`, all others `work` |
 | `pull_request=true` on the graph (pi-board; in Fabro `[run.pull_request]` in the run config) | after a successful run, deliver it as a pull/merge request automatically; see [Pull requests](#pull-and-merge-requests) |
 | `delivery=true` on the graph (pi-board) | marks a sub-workflow as a delivery as PR/MR, like `lib/deliver-pr.fabro`; a workflow that contains one delivers itself, so `pull_request=true` does not deliver it again |
+| `update=true` on the graph (pi-board) | marks `lib/update.fabro`, the building block for `u`; see [Updating a run](#updating-a-run) |
 
 Command nodes and pi see the environment variables `PI_BOARD=1`, `PI_BOARD_RUN_ID`, `PI_BOARD_TITLE`, `PI_BOARD_BRANCH` and `PI_BOARD_BASE_BRANCH`. Because pi-board commits a checkpoint after every stage, a plain `git diff` is usually empty; the changes of a run are shown by `git diff "$PI_BOARD_BASE_BRANCH"...HEAD`.
 
@@ -244,6 +248,7 @@ Bundled in `examples/workflows/`:
 | `implement-plan` | toolchain → preflight compile → preflight lint ⇄ fix → implement (TDD) → simplify ×2 → verify ⇄ fixup; port of [Fabro's implement-plan](https://github.com/fabro-sh/fabro/tree/main/.fabro/workflows/implement-plan), deviations in the file header | task, `plan` |
 | `versions` | next → checks ⇄ fix (green = version vN) → audit → next version until the goal is reached, budget is used up or stop (`f`); see [below](#versions-and-time-budget) | task |
 | `goal` | work ⇄ Completion Audit (Done/Continue) → verify ⇄ fixup; from [Fabro](https://github.com/fabro-sh/fabro/tree/main/.fabro/workflows/goal), the audit runs in its own session (`#audit` in the stylesheet) | task |
+| `implement-ticket` | implement → checks ⇄ fix → review against the acceptance criteria → resolve (sets the ticket's `Status:` to `resolved`); no gate, started with `s` on a [backlog](#backlog) ticket | task, `ticket` |
 | `forge-pr` | `create-plan-from-task` → accept plan → `implement-plan` → push gate → `lib/deliver-pr` (PR/MR → wait for CI ⇄ fix CI), all three as sub-workflows; see [Pull requests](#pull-and-merge-requests) | task |
 
 What the planning and implementation workflows do in detail:
@@ -385,6 +390,7 @@ Paths are relative to the worktree, i.e. to the repo. In a thread, nodes share o
 | `.board/sessions/<id>/` | pi sessions of the runs (with subagent results) | no |
 | `.board/lock` | lock of the running instance | no |
 | `../<repo>-run-<id>/` | worktree of a run, branch `run/<id>`; elsewhere with `--worktrees` (see [Where the worktrees live](#where-the-worktrees-live)) | own branch |
+| `~/.pi-board/boards/<repo>-<hash>.sock` | control socket of the running board, for the [pi extension](#control-from-pi) (outside the repo) | – |
 
 pi-board excludes the local entries (`runs/`, `sessions/`, `lock`, `lock.takeover` and a worktree directory inside the repo) via `.git/info/exclude`; the repo's `.gitignore` stays unchanged.
 
@@ -392,12 +398,12 @@ pi-board excludes the local entries (`runs/`, `sessions/`, `lock`, `lock.takeove
 
 ![pi-board architecture](docs/architecture.svg)
 
-The RunManager loads the workflow, creates the worktree and starts a `WorkflowRunner` per run. The runner does not know `src/exec/`. It works only against the `Executors` interface from `engine/types.ts`, which the RunManager passes in: normally `createLocalExecutors` (pi over RPC, shell, git), in demo mode simulated executors from `src/demo.ts`.
+The RunManager loads the workflow, creates the worktree and starts a `WorkflowRunner` per run. Not in the diagram yet: the backlog (`src/board/backlog.ts`, read by the TUI and the control socket) and the control socket (`src/control/`) with the pi extension (`extension/`) as its client. The runner does not know `src/exec/`. It works only against the `Executors` interface from `engine/types.ts`, which the RunManager passes in: normally `createLocalExecutors` (pi over RPC, shell, git), in demo mode simulated executors from `src/demo.ts`.
 
 ## Development
 
 ```bash
-npm test                    # node --test: parser, engine, workflows, scripts (with real git), columns, lock
+npm test                    # node --test: parser, engine, workflows, scripts and merges with real git, backlog, update, control socket, extension, TUI views
 npm run typecheck           # tsc
 node scripts/snapshot.ts    # render the TUI headless with demo data as text
 node scripts/pi-smoke.ts    # verify the real pi RPC connection (few tokens), further pi arguments possible
@@ -410,10 +416,11 @@ node scripts/e2e.ts         # quick workflow with real pi in a throwaway repo
 | `src/workflow/` | loading (incl. `@file` and sub-workflows), model, validation, conditions, edge selection, stylesheet, templates, human gates, routing JSON, pi resources |
 | `src/engine/runner.ts` | execution of a run |
 | `src/exec/` | pi RPC client, shell, git (worktrees, merge with conflict and collision checks) |
-| `src/board/` | RunManager (worktrees, state, logs), column mapping, lock, templates for `check.sh`, backlog (tickets) |
-| `src/tui/` | board, detail, watch, diff, dialogs |
+| `src/board/` | RunManager (worktrees, state, logs, base check, model check), column mapping, lock, templates for `check.sh`, backlog (tickets) |
+| `src/tui/` | board, detail, watch, diff, ticket view, dialogs, Markdown, scroll keys |
 | `src/control/` | control socket: protocol, server (in the board process), client |
-| `extension/` | pi extension: `board_status`, `board_answer`, `/board`, footer and notifications |
+| `extension/` | pi extension: `board_status`, `board_answer`, `board_start_ticket`, `/board`, footer and notifications |
+| `scripts/new-repo.sh` | set up a new or existing repo for pi-board (see [Quick start](#quick-start)) |
 | `examples/workflows/` | example workflows, `prompts/`, `scripts/` and the building blocks `lib/deliver-pr.fabro` (delivery) and `lib/update.fabro` (update with the base) |
 | `docs/` | `decisions.md` (deviations from Fabro), `ideas.md` (ideas without order), `architecture.svg` |
 

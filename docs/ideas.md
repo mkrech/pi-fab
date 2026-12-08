@@ -2,6 +2,8 @@
 
 Collected ideas, not yet implemented. Order without priority.
 
+Done since they were collected: the board's state reachable from pi over a Unix socket (`src/control/`, a first step of the daemon idea below: the board process serves it, the TUI stays in that process), tickets from `/to-tickets` as a backlog that start runs (README, "Backlog"), and an agent that resolves merge conflicts when a run is brought up to date with its base (`u`, README, "Updating a run").
+
 Fabro describes its model as a *dark software factory*: humans define specs, gates and verification, the factory handles the rest. The following stages – server, environments and sandboxes – are steps toward that: away from the local process of the TUI, toward runs that keep running unattended and isolated.
 
 ## pi-board as a server
@@ -109,7 +111,7 @@ Benefits:
 
 - runs survive closing the TUI
 - multiple clients at once (several terminals, later a web UI like Fabro)
-- one instance per repo, which also provides the missing lock against two boards on the same repo
+- one instance per repo (the lock `.board/lock` already keeps a second board away)
 - one board across several repos
 - answer gates remotely (via SSH tunnel)
 
@@ -301,8 +303,6 @@ Extensions:
 
 ## Further ideas from the tests
 
-- **Let an agent resolve merge conflicts:** on conflict a gate "Resolve conflict?", then an agent stage in the worktree with `git merge <base>`, then checks and merge.
 - **Resume runs after a restart** instead of marking them "interrupted" (reopen the pi session).
-- **Import tickets:** create runs from tickets from `/skill:to-tickets`, start blockers only after their dependencies are merged.
 - **Parallel nodes** (`component` / `tripleoctagon`), e.g. several research or review stages at once.
 - **Research workflow** as a bundled example (research stage before the plan, result in `docs/research.md`).
