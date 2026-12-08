@@ -71,7 +71,8 @@ Relative paths are relative to the repo; `--worktrees=<dir>` works too. A direct
 | Key | Effect |
 |---|---|
 | `←→` `↑↓` (or `hjkl`) | select column and card (the first column is the [backlog](#backlog)) |
-| `n` | new run: choose workflow (`←→`), enter task and further fields; `esc` cancels |
+| `n` | new ticket in the [backlog](#backlog): title, what to build, criteria (separated by `;`), blocked by, feature; `⏎` creates and commits it, `ctrl+s` also starts it |
+| `N` | new run without a ticket: choose workflow (`←→`), enter task and further fields (e.g. `spec` for `create-plan`, `plan` for `implement-plan`); `esc` cancels |
 | `s` on a ticket | start a run for it (see [Backlog](#backlog)) |
 | `⏎` | details: execution path, stage outputs, gate answers (✎ = with note); on a ticket in the backlog: the ticket |
 | `w` / `s` | watch: live stream from pi. Input is sent with `⏎` as steer, toggled with `tab` as follow-up |
@@ -170,6 +171,8 @@ The first column shows the repo's tickets: Markdown files in `.scratch/<feature>
 
 `s` on a ready ticket starts a run for it: the new-run dialog opens with the workflow `implement-ticket`, the ticket's title as task and its path in the field `ticket`; `⏎` starts it, or choose another workflow with `←→` (fields of the same name keep the values). `implement-ticket` has no gate: implement (reads the ticket, spec and blocking tickets, ticks the criteria it met), checks with fix loop, review against the acceptance criteria, then a script sets the ticket's `Status:` to `resolved`, in the run's branch. The ticket card shows the run (`▶ run #… · running`) while it is on the board. The approval is the merge: with `m` the resolved ticket reaches the main branch and frees the tickets it blocked. Discarding the run with `d` leaves the ticket open. `s` refuses tickets that are blocked, not ready-for-agent, not committed, or already have a run.
 
+`n` creates a ticket on the board in the same format, at the next free number of its feature: the selected ticket's feature, else the folder whose tickets changed last, else `.scratch/backlog/`; `←→` in the Feature field goes through the existing ones, a new name makes a new folder. The board commits only that file (`git commit --only`, with your git author), so other changes in the main checkout stay as they are; while a merge or rebase is in progress there, it writes the file but does not commit it. Criteria and blockers are optional; longer text can be added to the Markdown file afterwards, the board reads it again.
+
 Tickets with `Status: resolved`, `done`, `closed` or `wontfix` are done: they leave the backlog and no longer block others. Ready tickets come first, then waiting ones, then blocked ones, each by feature and number. `⏎` shows a ticket as Markdown with its blockers, `/` filters tickets too. A card marked "not committed" is new or changed in the main checkout: runs work in worktrees and see only committed files, so commit tickets before working on them. The board reads the files again every two seconds.
 
 ## From spec to code
@@ -192,7 +195,7 @@ For small tasks without a plan, `quick` or `feature` suffice (they plan themselv
 
 ## Workflows
 
-Workflows are `.fabro` or `.dot` files in `.board/workflows/`. pi-board re-reads them on every `n`; active runs keep their graph. The bundled examples appear in the dialog with "(example)", but only as long as the repo has no file with the same name; `pi-board init` copies them along with `prompts/` and `scripts/` into the repo, where you can adapt them. They use a subset of [Fabro's DOT language](https://docs.fabro.sh/reference/dot-language):
+Workflows are `.fabro` or `.dot` files in `.board/workflows/`. pi-board re-reads them on every `N` (and `s` on a ticket); active runs keep their graph. The bundled examples appear in the dialog with "(example)", but only as long as the repo has no file with the same name; `pi-board init` copies them along with `prompts/` and `scripts/` into the repo, where you can adapt them. They use a subset of [Fabro's DOT language](https://docs.fabro.sh/reference/dot-language):
 
 ```dot
 digraph Quick {
@@ -416,7 +419,7 @@ node scripts/e2e.ts         # quick workflow with real pi in a throwaway repo
 | `src/workflow/` | loading (incl. `@file` and sub-workflows), model, validation, conditions, edge selection, stylesheet, templates, human gates, routing JSON, pi resources |
 | `src/engine/runner.ts` | execution of a run |
 | `src/exec/` | pi RPC client, shell, git (worktrees, merge with conflict and collision checks) |
-| `src/board/` | RunManager (worktrees, state, logs, base check, model check), column mapping, lock, templates for `check.sh`, backlog (tickets) |
+| `src/board/` | RunManager (worktrees, state, logs, base check, model check), column mapping, lock, templates for `check.sh`, backlog (tickets, creating them) |
 | `src/tui/` | board, detail, watch, diff, ticket view, dialogs, Markdown, scroll keys |
 | `src/control/` | control socket: protocol, server (in the board process), client |
 | `extension/` | pi extension: `board_status`, `board_answer`, `board_start_ticket`, `/board`, footer and notifications |

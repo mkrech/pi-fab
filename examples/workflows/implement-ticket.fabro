@@ -1,6 +1,6 @@
 // Implement Ticket: one ticket from the backlog (.scratch/<feature>/issues/<NN>-<slug>.md, written
 // by /to-tickets) is built, checked and reviewed against its acceptance criteria. Started with s on
-// a ticket in the backlog, which fills in the ticket field; or with n and the ticket's path.
+// a ticket in the backlog, which fills in the ticket field; or with N and the ticket's path.
 //
 // No gate before implementing: the tickets were cut and approved with /to-tickets, and each fits one
 // fresh context. The approval is the merge: after exit the run is in the Merge column (D diff, m merge).

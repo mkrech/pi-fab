@@ -6,13 +6,14 @@ import { homedir } from "node:os";
 import { Backlog, TICKET_WORKFLOW, type Ticket, runForTicket, ticketStartBlocker } from "../board/backlog.ts";
 import { BOARD_COLUMNS } from "../board/columns.ts";
 import type { RunManager } from "../board/manager.ts";
+import { DEFAULT_FEATURE, createTicket, parseBlockers, splitList, ticketFeatures } from "../board/new-ticket.ts";
 import { loadWorkflowFile } from "../workflow/load.ts";
 import { type BoardModel, groupCards, renderBoard } from "./board-view.ts";
 import { renderDetail } from "./detail-view.ts";
 import { renderTicket } from "./ticket-view.ts";
 import { BoardStatusReporter } from "./board-status.ts";
 import { type Selection, moveColumn, moveRow, syncSelection } from "./selection.ts";
-import { ConfirmDialog, type Dialog, InputDialog, NewRunDialog, QuestionDialog } from "./dialogs.ts";
+import { ConfirmDialog, type Dialog, InputDialog, NewRunDialog, NewTicketDialog, QuestionDialog } from "./dialogs.ts";
 import { c, fit, overlay, sanitize, spread, wrapText } from "./draw.ts";
 import { SCROLL_HINT, scrollKey, scrollLines } from "./scroll.ts";
 import { renderWatch } from "./watch-view.ts";
@@ -135,6 +136,50 @@ export class BoardApp implements Component, Focusable {
   }
 
   // ---------------------------------------------------------------- Actions
+
+  /**
+   * n: a new backlog ticket. Feature: the selected ticket's, else the most recently changed ticket
+   * folder, else "backlog". ctrl+s in the dialog also starts it right away.
+   */
+  private openNewTicket(): void {
+    const features = ticketFeatures(this.manager.repo);
+    const feature = this.selectedTicket()?.feature ?? features[0] ?? DEFAULT_FEATURE;
+    const dialog: NewTicketDialog = new NewTicketDialog(
+      features,
+      feature,
+      (req) => {
+        void (async () => {
+          try {
+            const created = await createTicket(
+              this.manager.repo,
+              { feature: req.feature, title: req.title, what: req.what, criteria: splitList(req.criteria), blockedBy: parseBlockers(req.blockedBy) },
+              { noGit: this.demo },
+            );
+            await this.backlog.refresh();
+            this.dialog = undefined;
+            this.view = { kind: "board" };
+            this.selectedColumn = BOARD_COLUMNS.findIndex((col) => col.id === "backlog");
+            this.selectedId = created.id;
+            const ticket = this.backlog.get(created.id);
+            if (!created.committed) {
+              this.notify(`Ticket ${created.id} created, not committed: ${created.notCommittedReason}`, "error");
+            } else if (req.start && ticket) {
+              this.startTicket(ticket);
+            } else {
+              this.notify(`Ticket ${created.id} created and committed: ${created.path}`);
+            }
+          } catch (err) {
+            dialog.setError((err as Error).message);
+          }
+          this.tui.requestRender();
+        })();
+      },
+      () => {
+        this.dialog = undefined;
+      },
+    );
+    this.dialog = dialog;
+  }
 
   /** c: check the models again (after renewing a login, without restarting the board) */
   private async recheckModels(): Promise<void> {
@@ -551,7 +596,8 @@ export class BoardApp implements Component, Focusable {
       if (ticket) this.openTicket(ticket);
       else this.openDetail(this.selectedRunId());
     } else if (data === "s" && this.selectedTicket()) this.startTicket(this.selectedTicket());
-    else if (data === "n") this.openNewRun();
+    else if (data === "n") this.openNewTicket();
+    else if (data === "N") this.openNewRun();
     else if (data === "c") void this.recheckModels();
     else if (data === "/") this.filterActive = true;
     else if (matchesKey(data, "escape")) this.filter = "";

@@ -21,6 +21,12 @@ function inputLine(input: Input, width: number): string {
   return input.render(Math.max(1, width))[0] ?? "";
 }
 
+/** Set an Input's value with the cursor at its end (Input.setValue keeps the old position) */
+function setValueAtEnd(input: Input, value: string): void {
+  input.setValue(value);
+  input.handleInput("\x05"); // ctrl+e: end of line
+}
+
 function printable(data: string): boolean {
   return data.length === 1 && data >= " " && data !== "\u007f";
 }
@@ -380,6 +386,173 @@ export class NewRunDialog implements Dialog {
 }
 
 // ------------------------------------------------------------------ Input
+
+// ------------------------------------------------------------------ New ticket
+
+export interface NewTicketRequest {
+  feature: string;
+  title: string;
+  what: string;
+  /** Acceptance criteria as typed: separated by ";" */
+  criteria: string;
+  /** Blockers as typed: "03, 04" */
+  blockedBy: string;
+  /** ctrl+s: start implement-ticket right after creating it */
+  start: boolean;
+}
+
+/**
+ * n on the board: a new backlog ticket. One line per field; criteria are separated by ";".
+ * Feature: ←→ through the repo's ticket folders, or type a new name. ⏎ on the last field creates
+ * it; ctrl+s, in any field, creates and starts it.
+ */
+export class NewTicketDialog implements Dialog {
+  private readonly features: string[];
+  private readonly onSubmit: (req: NewTicketRequest) => void;
+  private readonly onClose: () => void;
+  private readonly fields = {
+    title: new Input({ prompt: "" }),
+    what: new Input({ prompt: "" }),
+    criteria: new Input({ prompt: "" }),
+    blockedBy: new Input({ prompt: "" }),
+    feature: new Input({ prompt: "" }),
+  };
+  private readonly order = ["title", "what", "criteria", "blockedBy", "feature"] as const;
+  private field = 0;
+  private featureIndex: number;
+  private error: string | undefined;
+  private busy = false;
+
+  /** `features`: existing ticket folders, most recent first; `feature`: the one to start with */
+  constructor(features: string[], feature: string, onSubmit: (req: NewTicketRequest) => void, onClose: () => void) {
+    this.features = features.length > 0 ? features : [feature];
+    this.featureIndex = Math.max(0, this.features.indexOf(feature));
+    setValueAtEnd(this.fields.feature, feature);
+    this.onSubmit = onSubmit;
+    this.onClose = onClose;
+  }
+
+  private get current(): (typeof this.order)[number] {
+    return this.order[this.field]!;
+  }
+
+  private submit(start: boolean): void {
+    const title = this.fields.title.getValue().trim();
+    if (!title) {
+      this.error = "Please enter a title";
+      this.field = 0;
+      return;
+    }
+    const feature = this.fields.feature.getValue().trim();
+    if (!feature) {
+      this.error = "Please enter a feature";
+      this.field = this.order.indexOf("feature");
+      return;
+    }
+    this.busy = true;
+    this.error = undefined;
+    this.onSubmit({
+      feature,
+      title,
+      what: this.fields.what.getValue().trim(),
+      criteria: this.fields.criteria.getValue(),
+      blockedBy: this.fields.blockedBy.getValue(),
+      start,
+    });
+  }
+
+  /** Creating failed: show why, accept input again */
+  setError(message: string): void {
+    this.busy = false;
+    this.error = message;
+  }
+
+  get isBusy(): boolean {
+    return this.busy;
+  }
+
+  handleInput(data: string): void {
+    if (matchesKey(data, "escape")) {
+      this.onClose();
+      return;
+    }
+    if (this.busy) return;
+    if (matchesKey(data, "ctrl+s")) {
+      this.submit(true);
+      return;
+    }
+    if (matchesKey(data, "tab") || matchesKey(data, "down")) {
+      this.field = (this.field + 1) % this.order.length;
+      return;
+    }
+    if (matchesKey(data, "shift+tab") || matchesKey(data, "up")) {
+      this.field = (this.field - 1 + this.order.length) % this.order.length;
+      return;
+    }
+    if (matchesKey(data, "enter")) {
+      if (this.field < this.order.length - 1) this.field++;
+      else this.submit(false);
+      return;
+    }
+    // feature: ←→ through the existing folders, typing a name makes a new one
+    if (this.current === "feature" && (matchesKey(data, "left") || matchesKey(data, "right")) && this.features.length > 1) {
+      const dir = matchesKey(data, "left") ? -1 : 1;
+      this.featureIndex = (this.featureIndex + dir + this.features.length) % this.features.length;
+      setValueAtEnd(this.fields.feature, this.features[this.featureIndex]!);
+      return;
+    }
+    this.error = undefined;
+    this.fields[this.current].handleInput(data);
+  }
+
+  render(width: number): string[] {
+    const w = dialogWidth(width, 90);
+    const inner = w - 4;
+    const labelW = 13;
+    const fieldWidth = inner - labelW - 3;
+    const labels: Record<(typeof this.order)[number], string> = {
+      title: "Title",
+      what: "What to build",
+      criteria: "Criteria",
+      blockedBy: "Blocked by",
+      feature: "Feature",
+    };
+    const hints: Record<(typeof this.order)[number], string> = {
+      title: "e.g. Power operation",
+      what: "optional; the title if empty",
+      criteria: "optional; separate with ;",
+      blockedBy: "optional, e.g. 03, 04",
+      feature: "",
+    };
+    const lines: string[] = [];
+    this.order.forEach((key, i) => {
+      const active = i === this.field;
+      const mark = active ? c.orange("▶ ") : "  ";
+      const label = active ? c.white(fit(labels[key], labelW)) : c.gray(fit(labels[key], labelW));
+      const input = this.fields[key];
+      let value: string;
+      if (key === "feature") {
+        // the name, the arrows to choose an existing one, and whether it exists
+        const name = input.getValue().trim();
+        const tag = name ? (this.features.includes(name) ? c.darkGray(" (existing)") : c.orange(" (new)")) : "";
+        const arrows = active && this.features.length > 1;
+        const room = Math.max(8, fieldWidth - (arrows ? 4 : 0) - 11);
+        const shown = active ? inputLine(input, room) : name;
+        value = arrows ? `${c.gray("◀")} ${shown} ${c.gray("▶")}${tag}` : `${shown}${tag}`;
+      } else {
+        value = active ? inputLine(input, fieldWidth) : input.getValue() || c.darkGray(hints[key]);
+      }
+      lines.push(`${mark}${label} ${value}`);
+    });
+    lines.push("");
+    lines.push(c.gray(`Written as .scratch/${this.fields.feature.getValue().trim() || "…"}/issues/<NN>-<title>.md and committed, ready-for-agent.`));
+    if (this.error) lines.push("", c.red(this.error));
+    if (this.busy) lines.push("", c.orange("Creating the ticket …"));
+    lines.push("");
+    lines.push(c.gray(this.busy ? "esc close" : "tab/↑↓ field · ⏎ next/create · ctrl+s create and start · esc cancel"));
+    return box(lines.map((l) => ` ${l}`), w, { border: c.lightBlue, title: c.white("New ticket") });
+  }
+}
 
 export class InputDialog implements Dialog {
   private readonly title: string;
