@@ -4,6 +4,7 @@
 import { chmodSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { dirname } from "node:path";
+import { type Backlog, TICKET_WORKFLOW, type Ticket, ticketStartBlocker } from "../board/backlog.ts";
 import type { RunManager } from "../board/manager.ts";
 import type { QuestionAnswer } from "../engine/types.ts";
 import {
@@ -11,10 +12,12 @@ import {
   type BoardInfo,
   PROTOCOL_VERSION,
   type RunSummary,
+  type StartTicketParams,
   lineReader,
   socketDir,
   socketPath,
   summarizeRun,
+  summarizeTicket,
 } from "./protocol.ts";
 
 /** Minimum gap between two "runs" events; the stats of a streaming run change many times a second */
@@ -29,6 +32,33 @@ export interface ControlServerOptions {
   demo?: boolean;
   /** Socket path; default socketPath(manager.repo) */
   path?: string;
+  /** The board's backlog; without it backlog returns no tickets and start_ticket is refused */
+  backlog?: Backlog;
+}
+
+/** A ticket by id ("calc/03"), path, or number when only one feature has it ("03", "3") */
+export function findTicket(tickets: readonly Ticket[], query: string): Ticket {
+  const q = query.trim().replace(/^#/, "");
+  const exact = tickets.find((t) => t.id === q || t.path === q);
+  if (exact) return exact;
+  const num = /^\d{1,4}$/.test(q) ? q.padStart(2, "0") : undefined;
+  const byNumber = num ? tickets.filter((t) => t.number === num) : [];
+  if (byNumber.length === 1) return byNumber[0]!;
+  if (byNumber.length > 1) throw new Error(`Ticket ${q} exists in several features: ${byNumber.map((t) => t.id).join(", ")}; name one`);
+  throw new Error(`No ticket ${q} in the backlog`);
+}
+
+/** Start the workflow implement-ticket for a ticket, as s on the board does with ⏎ */
+export async function startTicket(manager: RunManager, backlog: Backlog, query: string): Promise<{ run: RunSummary; ticket: Ticket }> {
+  await backlog.refresh();
+  const ticket = findTicket(backlog.all(), query);
+  const blocker = ticketStartBlocker(ticket, manager.list());
+  if (blocker) throw new Error(blocker);
+  const workflow = manager.listWorkflows().find((w) => w.name === TICKET_WORKFLOW && !w.load.diagnostics.some((d) => d.level === "error"));
+  if (!workflow) throw new Error(`Workflow ${TICKET_WORKFLOW} not found or invalid`);
+  const title = `${ticket.number}: ${ticket.title}`;
+  const state = await manager.createRun(workflow.path, title, { task: title, ticket: ticket.path });
+  return { run: summarizeRun(state), ticket };
 }
 
 /** Is something listening on the socket? (false for a file left over from a crash) */
@@ -126,6 +156,30 @@ export async function startControlServer(manager: RunManager, options: ControlSe
           subscribers.add(socket);
           send(socket, { id, result: true });
           return send(socket, { event: "runs", runs: runs() });
+        case "backlog": {
+          const backlog = options.backlog;
+          if (!backlog) return send(socket, { id, result: [] });
+          const which = (msg.params as { ticket?: string } | undefined)?.ticket;
+          void backlog.refresh().then(
+            () => {
+              const runs = manager.list();
+              const tickets = which ? [findTicket(backlog.all(), which)] : backlog.open();
+              send(socket, { id, result: tickets.map((t) => summarizeTicket(t, runs, ticketStartBlocker(t, runs), which !== undefined)) });
+            },
+          ).catch((err: Error) => send(socket, { id, error: { message: err.message } }));
+          return;
+        }
+        case "start_ticket": {
+          const backlog = options.backlog;
+          if (!backlog) throw new Error("This board has no backlog");
+          const params = (msg.params ?? {}) as StartTicketParams;
+          if (typeof params.ticket !== "string") throw new Error("start_ticket needs params.ticket");
+          void startTicket(manager, backlog, params.ticket).then(
+            ({ run, ticket }) => send(socket, { id, result: { run, ticket: summarizeTicket(ticket, manager.list(), undefined) } }),
+            (err: Error) => send(socket, { id, error: { message: err.message } }),
+          );
+          return;
+        }
         case "answer": {
           const params = (msg.params ?? {}) as AnswerParams;
           if (typeof params.run !== "string") throw new Error("answer needs params.run");

@@ -1,0 +1,38 @@
+// Implement Ticket: one ticket from the backlog (.scratch/<feature>/issues/<NN>-<slug>.md, written
+// by /to-tickets) is built, checked and reviewed against its acceptance criteria. Started with s on
+// a ticket in the backlog, which fills in the ticket field; or with n and the ticket's path.
+//
+// No gate before implementing: the tickets were cut and approved with /to-tickets, and each fits one
+// fresh context. The approval is the merge: after exit the run is in the Merge column (D diff, m merge).
+// At the end the ticket's Status is set to resolved in the run's branch; with the merge the board
+// counts it as done and frees the tickets it blocked. Discarding the run leaves the ticket open.
+
+digraph ImplementTicket {
+    graph [goal="Implement the ticket {{ inputs.ticket }}", max_node_visits=4]
+
+    start [shape=Mdiamond, label="Start"]
+    exit  [shape=Msquare, label="Exit"]
+
+    subgraph cluster_impl {
+        label = "Implementation"
+        node [thread_id="impl", fidelity="full"]
+
+        implement [label="Implement", prompt="@prompts/ticket/implement.md"]
+        fix       [label="Fix", prompt="The checks are failing. Find the cause in the output above and fix it. Only change tests if they are provably wrong."]
+    }
+
+    checks [label="Checks", timeout="15m", script="@scripts/check.sh"]
+
+    review [label="Review", output_schema="routing", prompt="Review this branch's changes (git diff \"$PI_BOARD_BASE_BRANCH\"...HEAD) against the ticket {{ inputs.ticket }}: is every acceptance criterion met and tested, and only this ticket built? Look for bugs, missing tests and unnecessary complexity. Do not change anything yourself.\nChoose the label Approve if it can be merged, otherwise Changes and name the required changes in context_updates.review_notes."]
+
+    resolve [label="Resolve ticket", shape=parallelogram, script="@scripts/ticket/resolve.sh"]
+
+    start -> implement -> checks
+    checks -> review [condition="outcome=succeeded"]
+    checks -> fix
+    fix -> checks
+
+    review -> resolve   [label="Approve"]
+    review -> implement [label="Changes", weight=1]
+    resolve -> exit
+}

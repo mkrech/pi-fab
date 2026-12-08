@@ -69,13 +69,14 @@ Relative paths are relative to the repo; `--worktrees=<dir>` works too. A direct
 
 | Key | Effect |
 |---|---|
-| `←→` `↑↓` (or `hjkl`) | select column and card |
+| `←→` `↑↓` (or `hjkl`) | select column and card (the first column is the [backlog](#backlog)) |
 | `n` | new run: choose workflow (`←→`), enter task and further fields; `esc` cancels |
-| `⏎` | details: execution path, stage outputs, gate answers (✎ = with note) |
+| `⏎` | details: execution path, stage outputs, gate answers (✎ = with note); on a ticket in the backlog: the ticket |
 | `w` / `s` | watch: live stream from pi. Input is sent with `⏎` as steer, toggled with `tab` as follow-up |
 | `a` | answer an open question (human gate or dialog of a pi extension), optionally with a note via `tab` |
 | `D` | diff of the run against the base |
 | `m` | merge a successfully finished run (`--no-ff`), remove worktree and branch; on conflicts, or if the run creates a file that is unversioned in the repo (e.g. an old `.board/check.sh`), nothing is changed |
+| `s` on a ticket | start a run for it (see [Backlog](#backlog)) |
 | `p` | deliver a successfully finished run as a pull/merge request instead of `m`: push, open the request, wait for CI ⇄ fix CI; also tries a failed delivery again. See [Pull requests](#pull-and-merge-requests) |
 | `d` | discard a finished run (deletes worktree and branch) |
 | `x` | cancel a running run (worktree is kept) |
@@ -128,15 +129,30 @@ pi install ./pi-board          # once, user-wide (or: pi -e ./pi-board/extension
 |---|---|
 | footer | `◆ <repo>: 2 running · 1 waiting` for the running boards |
 | notification | every new question: `pi-board <repo> #<run> waits: Accept plan? (<title>)` |
-| `/board [repo]` | one line per run of the running boards, waiting runs first with their question |
-| tool `board_status` | the same for the model; with `run` the full context of a question (e.g. the plan) |
+| `/board [repo]` | one line per run of the running boards, waiting runs first with their question, then the [backlog](#backlog) (● = startable) |
+| tool `board_status` | the same for the model, with the backlog; with `run` the full context of a question (e.g. the plan), with `ticket` one ticket in full |
 | tool `board_answer` | answer a run's open question: `choice` (shortcut or option text) and/or `text` (free text, or a note along with the choice) |
+| tool `board_start_ticket` | start a run for a ready ticket (`calc/03`, `03` or its path), like `s` on the board; pi asks you to confirm first |
 
 Boards are named after their repo; repos with the same name get as many parent directories as it takes (`work/app`, `private/app`), demo boards are `demo`, `demo 2`, … The tools' `board` parameter takes that name, the repo name or the path. A run id that exists on two boards is not answered until you name the board.
 
-So you can write in the chat "accept the plan of the React Router run, note: routes first". The model only answers gates you asked it to answer. The answer reaches the board at once, the same as `a` on the card.
+So you can write in the chat "accept the plan of the React Router run, note: routes first" or "start the next free ticket". The model only answers gates and starts tickets you asked for, and a ticket starts only after you confirm it in pi. The answer reaches the board at once, the same as `a` on the card.
 
 Each board serves its runs on a Unix socket in `~/.pi-board/boards/` (directory `0700`, socket `0600`; another directory with `PI_BOARD_SOCKET_DIR`, off with `PI_BOARD_CONTROL=0`). The socket exists while the board runs; a socket left behind by a crash is removed by the next board or client. The pi sessions pi-board starts for its runs do not load the extension's tools.
+
+## Backlog
+
+The first column shows the repo's tickets: Markdown files in `.scratch/<feature>/issues/<NN>-<slug>.md`, as [Matt Pocock's](https://github.com/mattpocock/skills) `/to-tickets` writes them for the local tracker (`/setup-matt-pocock-skills`, "Local markdown"). pi-board reads each file's `# NN: Title`, the `Blocked by:` line (numbers or titles, `None`) and the `Status:` line, plain or bold, and counts the acceptance criteria (`- [ ]` / `- [x]`).
+
+| Card | Meaning |
+|---|---|
+| `● ready-for-agent` | nothing blocks it, ready to be worked on |
+| `◌ ready-for-human`, `needs-info`, … | open, but not for an agent now |
+| `⛔ blocked by 01, 02` (gray) | a ticket it depends on is still open |
+
+`s` on a ready ticket starts a run for it: the new-run dialog opens with the workflow `implement-ticket`, the ticket's title as task and its path in the field `ticket`; `⏎` starts it, or choose another workflow with `←→` (fields of the same name keep the values). `implement-ticket` has no gate: implement (reads the ticket, spec and blocking tickets, ticks the criteria it met), checks with fix loop, review against the acceptance criteria, then a script sets the ticket's `Status:` to `resolved`, in the run's branch. The ticket card shows the run (`▶ run #… · running`) while it is on the board. The approval is the merge: with `m` the resolved ticket reaches the main branch and frees the tickets it blocked. Discarding the run with `d` leaves the ticket open. `s` refuses tickets that are blocked, not ready-for-agent, not committed, or already have a run.
+
+Tickets with `Status: resolved`, `done`, `closed` or `wontfix` are done: they leave the backlog and no longer block others. Ready tickets come first, then waiting ones, then blocked ones, each by feature and number. `⏎` shows a ticket as Markdown with its blockers, `/` filters tickets too. A card marked "not committed" is new or changed in the main checkout: runs work in worktrees and see only committed files, so commit tickets before working on them. The board reads the files again every two seconds.
 
 ## From spec to code
 
@@ -349,6 +365,7 @@ Paths are relative to the worktree, i.e. to the repo. In a thread, nodes share o
 | `.board/check.sh` | tests ([convention](#checks)) | yes |
 | `.board/build.sh`, `.board/lint.sh` | optional preflight checks of `implement-plan` | yes |
 | `.scratch/<feature>/spec.md`, `plan.md` | spec and plan (convention of Matt's local tracker and `create-plan`) | yes |
+| `.scratch/<feature>/issues/<NN>-<slug>.md` | tickets for the [backlog](#backlog) (`/to-tickets`) | yes |
 | `.board/runs/<id>.json` | state of the runs | no |
 | `.board/sessions/<id>/` | pi sessions of the runs (with subagent results) | no |
 | `.board/lock` | lock of the running instance | no |
@@ -378,7 +395,7 @@ node scripts/e2e.ts         # quick workflow with real pi in a throwaway repo
 | `src/workflow/` | loading (incl. `@file` and sub-workflows), model, validation, conditions, edge selection, stylesheet, templates, human gates, routing JSON, pi resources |
 | `src/engine/runner.ts` | execution of a run |
 | `src/exec/` | pi RPC client, shell, git (worktrees, merge with conflict and collision checks) |
-| `src/board/` | RunManager (worktrees, state, logs), column mapping, lock, templates for `check.sh` |
+| `src/board/` | RunManager (worktrees, state, logs), column mapping, lock, templates for `check.sh`, backlog (tickets) |
 | `src/tui/` | board, detail, watch, diff, dialogs |
 | `src/control/` | control socket: protocol, server (in the board process), client |
 | `extension/` | pi extension: `board_status`, `board_answer`, `/board`, footer and notifications |

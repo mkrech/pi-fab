@@ -1,7 +1,8 @@
 // pi extension (pi-board.ts): control running pi-boards from a pi session.
-//   board_status  tool: the boards, their runs and the questions waiting for an answer
-//   board_answer  tool: answer a run's open question (human gate or dialog of a pi extension)
-//   /board        command: the same overview as board_status
+//   board_status        tool: the boards, their runs, the questions waiting for an answer, the backlog
+//   board_answer        tool: answer a run's open question (human gate or dialog of a pi extension)
+//   board_start_ticket  tool: start a run for a backlog ticket, after the user confirms it in pi
+//   /board              command: the same overview as board_status, one line per run and ticket
 // While the session runs, the footer shows the boards' state, and every new question is announced.
 // Boards are found through their control sockets (src/control/), so any pi-board started anywhere
 // on this machine is reachable.
@@ -11,7 +12,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { Type } from "typebox";
 import { BoardClient, type FoundBoard, findBoards } from "../src/control/client.ts";
-import { type BoardInfo, type RunSummary, boardLabels, matchesBoard, socketDir } from "../src/control/protocol.ts";
+import { type BoardInfo, type RunSummary, type TicketSummary, boardLabels, matchesBoard, socketDir } from "../src/control/protocol.ts";
 
 const SCAN_INTERVAL_MS = 3000;
 const STATUS_KEY = "pi-board";
@@ -49,17 +50,35 @@ function boardHead(info: BoardInfo, label: string, runs: RunSummary[]): string {
   return `pi-board ${label} · ${where} · ${runs.length} run(s), ${running} running, ${waiting} waiting`;
 }
 
-function formatBoard(info: BoardInfo, label: string, runs: RunSummary[], onlyRun?: string): string {
+function ticketState(t: TicketSummary): string {
+  if (t.run) return `run #${t.run.id} ${t.run.status}`;
+  if (t.state === "blocked") return `blocked by ${t.blockedBy.join(", ")}`;
+  return t.status || "no status";
+}
+
+function formatTicket(t: TicketSummary): string {
+  const notes = [t.criteria.total > 0 ? `criteria ${t.criteria.done}/${t.criteria.total}` : "", t.uncommitted ? "not committed" : "", ...t.warnings].filter(Boolean);
+  const startable = t.startBlocker ? "" : ", startable";
+  return `  ticket ${t.id} ${t.title} (${ticketState(t)}${startable})${notes.length ? ` — ${notes.join(", ")}` : ""}`;
+}
+
+function formatBacklog(tickets: TicketSummary[]): string[] {
+  return tickets.length === 0 ? [] : ["  Backlog:", ...tickets.map((t) => `  ${formatTicket(t)}`)];
+}
+
+function formatBoard(info: BoardInfo, label: string, runs: RunSummary[], onlyRun?: string, tickets: TicketSummary[] = []): string {
   const shown = onlyRun ? runs.filter((r) => r.id === onlyRun) : runs;
   const head = boardHead(info, label, runs);
-  if (shown.length === 0) return `${head}\n  (no runs)`;
-  return [head, ...shown.flatMap((r) => formatRun(r, onlyRun !== undefined))].join("\n");
+  const backlog = onlyRun ? [] : formatBacklog(tickets);
+  if (shown.length === 0) return [head, "  (no runs)", ...backlog].join("\n");
+  return [head, ...shown.flatMap((r) => formatRun(r, onlyRun !== undefined)), ...backlog].join("\n");
 }
 
 /** For people (/board): one line per run, waiting runs first with their question */
-function formatBoardCompact(info: BoardInfo, label: string, runs: RunSummary[]): string {
+function formatBoardCompact(info: BoardInfo, label: string, runs: RunSummary[], tickets: TicketSummary[] = []): string {
   const head = boardHead(info, label, runs);
-  if (runs.length === 0) return `${head}\n  (no runs)`;
+  const backlog = tickets.map((t) => `  ${t.startBlocker ? " " : "●"} ${t.id} ${t.title}  (${ticketState(t)})`);
+  if (runs.length === 0) return [head, "  (no runs)", ...backlog].join("\n");
   const waiting = runs.filter((r) => r.question);
   const others = runs.filter((r) => !r.question);
   const lines = [
@@ -69,7 +88,7 @@ function formatBoardCompact(info: BoardInfo, label: string, runs: RunSummary[]):
       return `    #${r.id} ${r.title}  (${COLUMN_TITLES[r.column]}, ${state})`;
     }),
   ];
-  return [head, ...lines].join("\n");
+  return [head, ...lines, ...backlog].join("\n");
 }
 
 async function withClient<T>(board: FoundBoard, fn: (c: BoardClient) => Promise<T>): Promise<T> {
@@ -78,6 +97,15 @@ async function withClient<T>(board: FoundBoard, fn: (c: BoardClient) => Promise<
     return await fn(client);
   } finally {
     client.close();
+  }
+}
+
+/** The board's backlog; [] from a board that predates it (unknown method) */
+async function backlogOf(client: BoardClient): Promise<TicketSummary[]> {
+  try {
+    return await client.backlog();
+  } catch {
+    return [];
   }
 }
 
@@ -210,9 +238,9 @@ export default function (pi: ExtensionAPI) {
     const parts = await Promise.all(
       boards.map(async (b) => {
         try {
-          const runs = await withClient(b, (c) => c.list());
+          const [runs, tickets] = await withClient(b, async (c) => [await c.list(), await backlogOf(c)] as const);
           if (run && !runs.some((r) => r.id === run)) return undefined;
-          return compact ? formatBoardCompact(b.info, b.label, runs) : formatBoard(b.info, b.label, runs, run);
+          return compact ? formatBoardCompact(b.info, b.label, runs, tickets) : formatBoard(b.info, b.label, runs, run, tickets);
         } catch (err) {
           return `pi-board ${b.label}: ${(err as Error).message}`;
         }
@@ -227,17 +255,20 @@ export default function (pi: ExtensionAPI) {
     label: "Board status",
     description:
       "Show the running pi-boards (Kanban boards that run Fabro workflows with pi): their runs, the column " +
-      "(Working, Pending, Verify, Merge), and the open questions with the options to answer them. " +
-      "Pass run to see one run with the full context of its question.",
-    promptSnippet: "Show pi-board runs and the questions waiting for an answer",
+      "(Working, Pending, Verify, Merge), the open questions with the options to answer them, and the backlog " +
+      "(open tickets: ready, blocked by other tickets, or waiting for a human). " +
+      "Pass run to see one run with the full context of its question, or ticket to read one ticket in full.",
+    promptSnippet: "Show pi-board runs, the questions waiting for an answer and the backlog of tickets",
     promptGuidelines: [
-      "Use board_status when the user asks about pi-board, its runs, gates or what waits for them.",
+      "Use board_status when the user asks about pi-board, its runs, gates, tickets or what waits for them.",
     ],
     parameters: Type.Object({
       board: Type.Optional(Type.String({ description: "Board name as shown (e.g. app, work/app, demo 2), repo name or path; default: all running boards" })),
       run: Type.Optional(Type.String({ description: "Run id (e.g. a3d7d8) to show one run in full" })),
+      ticket: Type.Optional(Type.String({ description: "Ticket id (calc/03), number (03) or path to read one ticket in full" })),
     }),
     async execute(_id, params) {
+      if (params.ticket) return { content: [{ type: "text", text: await ticketText(params.ticket, params.board) }], details: undefined };
       const run = params.run?.replace(/^#/, "");
       return { content: [{ type: "text", text: await overview(params.board, run) }], details: undefined };
     },
@@ -301,6 +332,66 @@ export default function (pi: ExtensionAPI) {
       );
       const text = `Answered "${r.question?.title ?? "question"}" of #${run} (${r.title}) on ${board.label}: ${[params.choice, params.text].filter(Boolean).join(" — ")}`;
       return { content: [{ type: "text", text }], details: undefined };
+    },
+  });
+
+  /** The board that has the ticket, and the ticket; refuses when several boards have it */
+  async function findTicketBoard(query: string, boardQuery?: string): Promise<{ board: FoundBoard & { label: string }; ticket: TicketSummary }> {
+    const { boards, error } = await boardsWithLabels(boardQuery);
+    if (error) throw new Error(error);
+    const hits = (
+      await Promise.all(
+        boards.map(async (b) => {
+          try {
+            const [ticket] = await withClient(b, (c) => c.backlog(query));
+            return ticket ? { board: b, ticket } : undefined;
+          } catch {
+            return undefined;
+          }
+        }),
+      )
+    ).filter((h) => h !== undefined);
+    if (hits.length === 0) throw new Error(`No ticket ${query} on ${boardQuery ? `board "${boardQuery}"` : "the running boards"}`);
+    if (hits.length > 1) {
+      throw new Error(`Ticket ${query} exists on several boards: ${hits.map((h) => `${h.board.label} (${h.ticket.id} ${h.ticket.title})`).join(", ")}. Ask the user which one and pass it as board.`);
+    }
+    return hits[0]!;
+  }
+
+  async function ticketText(query: string, boardQuery?: string): Promise<string> {
+    const { board, ticket } = await findTicketBoard(query, boardQuery);
+    const head = [`pi-board ${board.label} · ${formatTicket(ticket).trim()}`, `  file: ${ticket.path}`];
+    if (ticket.startBlocker) head.push(`  cannot start: ${ticket.startBlocker}`);
+    return `${head.join("\n")}\n\n${ticket.text ?? ""}`;
+  }
+
+  pi.registerTool({
+    name: "board_start_ticket",
+    label: "Board start ticket",
+    description:
+      "Start a run for a ticket in a pi-board's backlog: the workflow implement-ticket implements it, runs the checks, " +
+      "reviews it against the acceptance criteria and marks it resolved; the user merges it on the board. " +
+      "Asks the user to confirm in pi first. Only tickets that are ready (not blocked, ready-for-agent, committed, no run yet) can start.",
+    promptSnippet: "Start a run for a pi-board backlog ticket (asks the user first)",
+    promptGuidelines: [
+      "Use board_start_ticket only when the user asks to start or work on a ticket; never start tickets on your own.",
+      "Before board_start_ticket, check with board_status that the ticket is startable unless the user named it exactly.",
+    ],
+    parameters: Type.Object({
+      ticket: Type.String({ description: "Ticket id (calc/03), number (03) or path" }),
+      board: Type.Optional(
+        Type.String({ description: "Board name as shown (e.g. app, work/app), repo name or path; needed when several boards have the ticket" }),
+      ),
+    }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const { board, ticket } = await findTicketBoard(params.ticket, params.board);
+      if (ticket.startBlocker) throw new Error(ticket.startBlocker);
+      // starting a run costs tokens and changes a worktree: the person decides, not the model
+      if (!ctx.hasUI) throw new Error("Starting a ticket needs the user's confirmation, and this pi session has no UI");
+      const ok = await ctx.ui.confirm("Start ticket?", `${board.label}: ${ticket.id} ${ticket.title}\nWorkflow implement-ticket in a new worktree. You merge the result on the board.`);
+      if (!ok) return { content: [{ type: "text", text: `The user declined to start ${ticket.id}.` }], details: undefined };
+      const { run } = await withClient(board, (c) => c.startTicket(ticket.id));
+      return { content: [{ type: "text", text: `Started run #${run.id} for ticket ${ticket.id} (${ticket.title}) on ${board.label}.` }], details: undefined };
     },
   });
 

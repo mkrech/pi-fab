@@ -3,10 +3,13 @@
 
 import { Input, type Component, type Focusable, type Terminal, type TUI, matchesKey } from "@earendil-works/pi-tui";
 import { homedir } from "node:os";
+import { Backlog, TICKET_WORKFLOW, type Ticket, runForTicket, ticketStartBlocker } from "../board/backlog.ts";
+import { BOARD_COLUMNS } from "../board/columns.ts";
 import type { RunManager } from "../board/manager.ts";
 import { loadWorkflowFile } from "../workflow/load.ts";
-import { type BoardModel, groupRuns, renderBoard } from "./board-view.ts";
+import { type BoardModel, groupCards, renderBoard } from "./board-view.ts";
 import { renderDetail } from "./detail-view.ts";
+import { renderTicket } from "./ticket-view.ts";
 import { BoardStatusReporter } from "./board-status.ts";
 import { type Selection, moveColumn, moveRow, syncSelection } from "./selection.ts";
 import { ConfirmDialog, type Dialog, InputDialog, NewRunDialog, QuestionDialog } from "./dialogs.ts";
@@ -18,7 +21,8 @@ type View =
   | { kind: "board" }
   | { kind: "detail"; runId: string; stageIndex: number; scroll: number; follow: boolean }
   | { kind: "watch"; runId: string; scrollBack: number; mode: "steer" | "followUp" }
-  | { kind: "diff"; runId: string; lines: string[]; scroll: number };
+  | { kind: "diff"; runId: string; lines: string[]; scroll: number }
+  | { kind: "ticket"; ticketId: string; scroll: number };
 
 export interface AppOptions {
   manager: RunManager;
@@ -26,6 +30,8 @@ export interface AppOptions {
   terminal: Terminal;
   demo: boolean;
   onQuit: () => void;
+  /** Tickets for the backlog column; default: the ticket files under .scratch in the manager's repo */
+  backlog?: Backlog;
 }
 
 export class BoardApp implements Component, Focusable {
@@ -35,6 +41,7 @@ export class BoardApp implements Component, Focusable {
   private readonly terminal: Terminal;
   private readonly demo: boolean;
   private readonly onQuit: () => void;
+  private readonly backlog: Backlog;
   private view: View = { kind: "board" };
   private dialog: Dialog | undefined;
   private selectedId: string | undefined;
@@ -54,6 +61,7 @@ export class BoardApp implements Component, Focusable {
     this.terminal = options.terminal;
     this.demo = options.demo;
     this.onQuit = options.onQuit;
+    this.backlog = options.backlog ?? new Backlog(this.manager.repo, { noGit: this.demo });
     this.steerInput.focused = true;
     // ?.: headless terminals (snapshot script, tests) have neither
     this.status = new BoardStatusReporter({
@@ -82,7 +90,13 @@ export class BoardApp implements Component, Focusable {
   // ---------------------------------------------------------------- Selection on the board
 
   private grouped() {
-    return groupRuns(this.manager.list(), this.filter);
+    return groupCards(this.manager.list(), this.backlog.open(), this.filter);
+  }
+
+  /** The selected ticket, if the selection is in the backlog */
+  private selectedTicket(): Ticket | undefined {
+    if (BOARD_COLUMNS[this.selectedColumn]?.id !== "backlog" || !this.selectedId) return undefined;
+    return this.backlog.get(this.selectedId);
   }
 
   private get selection(): Selection {
@@ -110,14 +124,30 @@ export class BoardApp implements Component, Focusable {
     this.selection = moveRow(cards, syncSelection(cards, this.selection), dir);
   }
 
-  private currentRunId(): string | undefined {
-    if (this.view.kind === "board") return this.selectedId;
-    return this.view.runId;
+  /** Run of the board's selection; undefined in the backlog, where the selection is a ticket */
+  private selectedRunId(): string | undefined {
+    return BOARD_COLUMNS[this.selectedColumn]?.id === "backlog" ? undefined : this.selectedId;
+  }
+
+  private openTicket(ticket: Ticket | undefined): void {
+    if (!ticket) return;
+    this.view = { kind: "ticket", ticketId: ticket.id, scroll: 0 };
   }
 
   // ---------------------------------------------------------------- Actions
 
-  private openNewRun(): void {
+  /** s on a ticket: the new-run dialog with implement-ticket, the ticket's title and path filled in */
+  private startTicket(ticket: Ticket | undefined): void {
+    if (!ticket) return;
+    const refusal = ticketStartBlocker(ticket, this.manager.list());
+    if (refusal) {
+      this.notify(refusal, "error");
+      return;
+    }
+    this.openNewRun({ workflow: TICKET_WORKFLOW, inputs: { task: `${ticket.number}: ${ticket.title}`, ticket: ticket.path } });
+  }
+
+  private openNewRun(prefill?: { workflow?: string; inputs?: Record<string, string> }): void {
     const workflows = this.manager.listWorkflows();
     const dialog: NewRunDialog = new NewRunDialog(
       workflows,
@@ -127,7 +157,7 @@ export class BoardApp implements Component, Focusable {
             const state = await this.manager.createRun(req.workflowPath, req.title, req.inputs);
             this.dialog = undefined;
             this.selectedId = state.id;
-            this.selectedColumn = 0;
+            this.selectedColumn = BOARD_COLUMNS.findIndex((col) => col.id === "working");
             this.notify(`Run ${state.id} started: ${state.title}`);
           } catch (err) {
             dialog.setError((err as Error).message);
@@ -138,6 +168,7 @@ export class BoardApp implements Component, Focusable {
       () => {
         this.dialog = undefined;
       },
+      prefill,
     );
     this.dialog = dialog;
   }
@@ -394,6 +425,9 @@ export class BoardApp implements Component, Focusable {
       case "diff":
         this.handleDiffInput(data, this.view);
         break;
+      case "ticket":
+        this.handleTicketInput(data, this.view);
+        break;
     }
     this.tui.requestRender();
   }
@@ -456,12 +490,37 @@ export class BoardApp implements Component, Focusable {
     else if (matchesKey(data, "right") || data === "l") this.moveColumn(1);
     else if (matchesKey(data, "up") || data === "k") this.moveRow(-1);
     else if (matchesKey(data, "down") || data === "j") this.moveRow(1);
-    else if (matchesKey(data, "enter")) this.openDetail(this.selectedId);
+    else if (matchesKey(data, "enter")) {
+      const ticket = this.selectedTicket();
+      if (ticket) this.openTicket(ticket);
+      else this.openDetail(this.selectedRunId());
+    } else if (data === "s" && this.selectedTicket()) this.startTicket(this.selectedTicket());
     else if (data === "n") this.openNewRun();
     else if (data === "/") this.filterActive = true;
     else if (matchesKey(data, "escape")) this.filter = "";
     else if (data === "q") this.confirmQuit();
-    else this.handleCommonRunKeys(data, this.selectedId);
+    else this.handleCommonRunKeys(data, this.selectedRunId());
+  }
+
+  private handleTicketInput(data: string, view: Extract<View, { kind: "ticket" }>): void {
+    if (matchesKey(data, "escape") || data === "q" || matchesKey(data, "left")) {
+      this.view = { kind: "board" };
+      this.selectedId = view.ticketId;
+      return;
+    }
+    if (data === "s") {
+      this.startTicket(this.backlog.get(view.ticketId));
+      return;
+    }
+    const page = Math.max(1, this.terminal.rows - 4);
+    const step = scrollKey(data);
+    if (matchesKey(data, "up") || data === "k") view.scroll = Math.max(0, view.scroll - 1);
+    else if (matchesKey(data, "down") || data === "j") view.scroll += 1;
+    else if (step) view.scroll = Math.max(0, view.scroll + scrollLines(step, page));
+    else if (data === " ") view.scroll += page;
+    else if (data === "b") view.scroll = Math.max(0, view.scroll - page);
+    else if (matchesKey(data, "home") || data === "g") view.scroll = 0;
+    else if (matchesKey(data, "end") || data === "G") view.scroll = Number.MAX_SAFE_INTEGER;
   }
 
   private handleDetailInput(data: string, view: Extract<View, { kind: "detail" }>): void {
@@ -552,9 +611,12 @@ export class BoardApp implements Component, Focusable {
     let lines: string[];
     switch (this.view.kind) {
       case "board": {
+        // tickets are files: read them again every few seconds, redraw when they changed
+        this.backlog.refreshIfStale(() => this.tui.requestRender());
         this.syncSelection();
         const model: BoardModel = {
           runs: this.manager.list(),
+          tickets: this.backlog.open(),
           selectedColumn: this.selectedColumn,
           filter: this.filter,
           filterActive: this.filterActive,
@@ -604,6 +666,16 @@ export class BoardApp implements Component, Focusable {
       case "diff":
         lines = this.renderDiff(this.view, width, height);
         break;
+      case "ticket": {
+        this.backlog.refreshIfStale(() => this.tui.requestRender());
+        const ticket = this.backlog.get(this.view.ticketId);
+        if (!ticket) {
+          this.view = { kind: "board" };
+          return this.render(width);
+        }
+        lines = renderTicket(ticket, this.backlog.all(), this.view, width, height, runForTicket(ticket, this.manager.list()));
+        break;
+      }
     }
 
     if (this.message && this.message.until > now) {

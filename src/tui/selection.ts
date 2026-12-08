@@ -2,10 +2,10 @@
 // app so the rules can be tested without a terminal. The rule: as long as any card is on the
 // board, one of them is selected; the selection never rests in an empty column.
 
-import { COLUMNS, type Column } from "../board/columns.ts";
+import { BOARD_COLUMNS as COLUMNS, type BoardColumn } from "../board/columns.ts";
 
-/** Cards per column, in display order (only the IDs matter here) */
-export type Cards = Record<Column, readonly { id: string }[]>;
+/** Cards per column, in display order (only the IDs matter here): tickets in the backlog, runs in the others */
+export type Cards = Record<BoardColumn, readonly { id: string }[]>;
 
 export interface Selection {
   column: number;

@@ -4,7 +4,7 @@
 import { readdirSync, unlinkSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
 import { join } from "node:path";
-import { type AnswerParams, type BoardInfo, type RunSummary, type RunsEvent, lineReader, socketDir } from "./protocol.ts";
+import { type AnswerParams, type BoardInfo, type RunSummary, type RunsEvent, type TicketSummary, lineReader, socketDir } from "./protocol.ts";
 
 const DEFAULT_TIMEOUT_MS = 3000;
 
@@ -104,6 +104,16 @@ export class BoardClient {
 
   answer(params: AnswerParams): Promise<{ ok: true }> {
     return this.request("answer", params);
+  }
+
+  /** Open tickets of the board's backlog; with ticket: that one ticket, with its text */
+  backlog(ticket?: string): Promise<TicketSummary[]> {
+    return this.request("backlog", ticket ? { ticket } : undefined);
+  }
+
+  /** Start implement-ticket for a ticket (id, path or number), as s on the board does */
+  startTicket(ticket: string): Promise<{ run: RunSummary; ticket: TicketSummary }> {
+    return this.request("start_ticket", { ticket }, 15_000);
   }
 
   /** Receive "runs" events; the board sends the current state right away and then on every change */

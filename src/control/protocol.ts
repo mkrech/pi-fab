@@ -12,6 +12,7 @@
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { DONE_STATUSES, runForTicket, type Ticket } from "../board/backlog.ts";
 import { columnFor, type Column } from "../board/columns.ts";
 import { prUrlOf } from "../engine/state.ts";
 import type { PendingQuestion, RunState } from "../engine/types.ts";
@@ -148,6 +149,55 @@ export function summarizeRun(s: RunState): RunSummary {
   return summary;
 }
 
+export interface TicketSummary {
+  /** "<feature>/<NN>" */
+  id: string;
+  feature: string;
+  number: string;
+  title: string;
+  status: string;
+  state: Ticket["state"];
+  /** Open blockers (numbers) */
+  blockedBy: string[];
+  criteria: { done: number; total: number };
+  path: string;
+  uncommitted: boolean;
+  warnings: string[];
+  /** Run working on it, if any */
+  run?: { id: string; status: RunState["status"] };
+  /** Why it cannot be started now; undefined: it can */
+  startBlocker?: string;
+  /** Full text, only when asked for one ticket */
+  text?: string;
+}
+
+export function summarizeTicket(t: Ticket, runs: readonly RunState[], startBlocker: string | undefined, withText = false): TicketSummary {
+  const run = runForTicket(t, runs);
+  return {
+    id: t.id,
+    feature: t.feature,
+    number: t.number,
+    title: t.title,
+    status: t.status,
+    state: t.state,
+    blockedBy: t.openBlockers,
+    criteria: { ...t.criteria },
+    path: t.path,
+    uncommitted: t.uncommitted,
+    warnings: [...t.warnings],
+    ...(run ? { run: { id: run.id, status: run.status } } : {}),
+    ...(startBlocker ? { startBlocker } : {}),
+    ...(withText ? { text: t.text } : {}),
+  };
+}
+
+export { DONE_STATUSES };
+
+export interface StartTicketParams {
+  /** Ticket id "<feature>/<NN>", or its path relative to the repo */
+  ticket: string;
+}
+
 export interface AnswerParams {
   run: string;
   /** Option: shortcut key ("A"), text ("Accept") or full label ("[A] Accept"), case-insensitive */
@@ -162,7 +212,9 @@ export type Request =
   | { id: number; method: "hello"; params?: undefined }
   | { id: number; method: "list"; params?: undefined }
   | { id: number; method: "subscribe"; params?: undefined }
-  | { id: number; method: "answer"; params: AnswerParams };
+  | { id: number; method: "answer"; params: AnswerParams }
+  | { id: number; method: "backlog"; params?: { ticket?: string } }
+  | { id: number; method: "start_ticket"; params: StartTicketParams };
 
 export type Response = { id: number; result: unknown } | { id: number; error: { message: string } };
 

@@ -4,6 +4,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ProcessTerminal, TuiAltScreen, VStack } from "@earendil-works/pi-tui";
+import { Backlog } from "../src/board/backlog.ts";
 import { LockError } from "../src/board/lock.ts";
 import { checkTemplate, detectStack } from "../src/board/check-template.ts";
 import { BUNDLED_WORKFLOWS, RunManager } from "../src/board/manager.ts";
@@ -103,10 +104,10 @@ async function init(repoArg: string | undefined): Promise<number> {
 }
 
 /** Serve the board on its control socket; the board works without it, so failures only warn */
-async function startControl(manager: RunManager, demo: boolean): Promise<ControlServer | undefined> {
+async function startControl(manager: RunManager, demo: boolean, backlog: Backlog): Promise<ControlServer | undefined> {
   if (process.env.PI_BOARD_CONTROL === "0") return undefined;
   try {
-    return await startControlServer(manager, { demo });
+    return await startControlServer(manager, { demo, backlog });
   } catch (err) {
     console.error(`Note: control socket not available: ${(err as Error).message}`);
     return undefined;
@@ -114,7 +115,9 @@ async function startControl(manager: RunManager, demo: boolean): Promise<Control
 }
 
 async function runTui(manager: RunManager, demo: boolean): Promise<void> {
-  const control = await startControl(manager, demo);
+  // one backlog for the board and the control socket
+  const backlog = new Backlog(manager.repo, { noGit: demo });
+  const control = await startControl(manager, demo, backlog);
   const terminal = new ProcessTerminal();
   const tui = new TuiAltScreen(terminal, false, undefined, { mouse: false });
   let quitting = false;
@@ -126,7 +129,7 @@ async function runTui(manager: RunManager, demo: boolean): Promise<void> {
     tui.stop();
     process.exit(0);
   };
-  const app = new BoardApp({ manager, tui, terminal, demo, onQuit: () => void quit() });
+  const app = new BoardApp({ manager, tui, terminal, demo, backlog, onQuit: () => void quit() });
   tui.setLayoutRoot(new VStack([{ component: app, basis: 0, grow: 1, minSize: 1 }]));
   tui.setFocus(app);
   if (!demo) app.offerResume();

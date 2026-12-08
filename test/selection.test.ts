@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { Column } from "../src/board/columns.ts";
+import type { BoardColumn } from "../src/board/columns.ts";
 import type { RunState } from "../src/engine/types.ts";
 import { type Cards, type Selection, moveColumn, moveRow, nearestColumnWithCards, syncSelection } from "../src/tui/selection.ts";
 
-/** Board from IDs per column: working, pending, verify, merge */
-function board(working: string[], pending: string[], verify: string[], merge: string[]): Cards {
+/** Board from IDs per run column: working, pending, verify, merge; the backlog (column 0) is empty unless given */
+function board(working: string[], pending: string[], verify: string[], merge: string[], backlog: string[] = []): Cards {
   const cards = (ids: string[]) => ids.map((id) => ({ id }));
-  return { working: cards(working), pending: cards(pending), verify: cards(verify), merge: cards(merge) } satisfies Record<Column, unknown>;
+  return { backlog: cards(backlog), working: cards(working), pending: cards(pending), verify: cards(verify), merge: cards(merge) } satisfies Record<BoardColumn, unknown>;
 }
-const sel = (column: number, id: string | undefined, row = 0): Selection => ({ column, id, row });
+/** Selection by run column (0 = Working, …, 3 = Merge); the board's column index is one more (the backlog is 0) */
+const sel = (column: number, id: string | undefined, row = 0): Selection => ({ column: column + 1, id, row });
+const inBacklog = (id: string | undefined, row = 0): Selection => ({ column: 0, id, row });
 
 describe("board selection", () => {
   it("on start: the first column with cards, its first card", () => {
@@ -57,8 +59,17 @@ describe("board selection", () => {
   });
 
   it("nearest column with cards: left first on a tie", () => {
-    assert.equal(nearestColumnWithCards(board(["w"], [], ["v"], []), 1), 0);
-    assert.equal(nearestColumnWithCards(board([], [], [], []), 2), -1);
+    assert.equal(nearestColumnWithCards(board(["w"], [], ["v"], []), 2), 1);
+    assert.equal(nearestColumnWithCards(board([], [], [], []), 3), -1);
+  });
+
+  it("the backlog is the first column: tickets are selected like runs", () => {
+    const cards = board(["w1"], [], [], [], ["calc/01", "calc/02"]);
+    assert.deepEqual(syncSelection(cards, inBacklog(undefined)), inBacklog("calc/01", 0), "start: the backlog's first ticket");
+    assert.deepEqual(moveRow(cards, inBacklog("calc/01", 0), 1), inBacklog("calc/02", 1));
+    assert.deepEqual(moveColumn(cards, inBacklog("calc/02", 1), 1), sel(0, "w1", 0), "→ to Working");
+    assert.deepEqual(moveColumn(cards, sel(0, "w1", 0), -1), inBacklog("calc/01", 0), "← back to the backlog");
+    assert.deepEqual(syncSelection(board(["w1"], [], [], [], ["calc/02"]), inBacklog("calc/01", 0)), inBacklog("calc/02", 0), "a resolved ticket hands over to the next");
   });
 });
 
@@ -79,8 +90,10 @@ describe("board selection in the app", () => {
     };
     let runs = [run("w1", "running"), run("m1", "succeeded")];
     const manager = { list: () => runs, repo: "/tmp/r" } as unknown as import("../src/board/manager.ts").RunManager;
+    const { Backlog } = await import("../src/board/backlog.ts");
     const app = new BoardApp({
       manager,
+      backlog: new Backlog("/nonexistent", { noGit: true }),
       tui: { requestRender() {} } as unknown as import("@earendil-works/pi-tui").TUI,
       terminal: { rows: 40, columns: 160 } as unknown as import("@earendil-works/pi-tui").Terminal,
       demo: false,

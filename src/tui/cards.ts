@@ -1,6 +1,6 @@
 // Content for a run's cards and status lines.
 
-import type { Column } from "../board/columns.ts";
+import type { BoardColumn, Column } from "../board/columns.ts";
 import { remainingOf } from "../engine/runner.ts";
 import { deliveryStateBlocker, inDelivery, prUrlOf } from "../engine/state.ts";
 import type { RunState } from "../engine/types.ts";
@@ -12,7 +12,8 @@ export function spinner(now: number): string {
   return SPINNER[Math.floor(now / 120) % SPINNER.length]!;
 }
 
-export const COLUMN_COLOR: Record<Column, (s: string) => string> = {
+export const COLUMN_COLOR: Record<BoardColumn, (s: string) => string> = {
+  backlog: c.white,
   working: c.blue,
   pending: c.orange,
   verify: c.green,

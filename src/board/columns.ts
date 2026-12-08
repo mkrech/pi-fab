@@ -11,6 +11,10 @@ export const COLUMNS: { id: Column; title: string }[] = [
   { id: "merge", title: "Merge" },
 ];
 
+/** Columns on the board: the backlog (tickets, see backlog.ts) before the run columns */
+export type BoardColumn = "backlog" | Column;
+export const BOARD_COLUMNS: { id: BoardColumn; title: string }[] = [{ id: "backlog", title: "Backlog" }, ...COLUMNS];
+
 export function columnFor(state: RunState): Column {
   switch (state.status) {
     case "waiting":

@@ -201,14 +201,27 @@ export class NewRunDialog implements Dialog {
   private readonly task = new Input({ prompt: "" });
   private extraInputs = new Map<string, Input>();
   private error: string | undefined;
+  /** Values to fill in for inputs of whichever workflow is chosen (e.g. the ticket of a backlog card) */
+  private readonly preset: Record<string, string>;
 
-  constructor(workflows: WorkflowInfo[], onSubmit: (req: NewRunRequest) => void, onClose: () => void) {
+  /**
+   * `prefill`: start with this workflow (by name) and these values, e.g. for a ticket: the
+   * implement-ticket workflow, its title as the task and its path in the ticket field. The person
+   * can still change all of it, also choose another workflow; the values then fill in its fields of
+   * the same name.
+   */
+  constructor(workflows: WorkflowInfo[], onSubmit: (req: NewRunRequest) => void, onClose: () => void, prefill?: { workflow?: string; inputs?: Record<string, string> }) {
     this.workflows = workflows;
     this.onSubmit = onSubmit;
     this.onClose = onClose;
-    const firstValid = workflows.findIndex((w) => !w.load.diagnostics.some((d) => d.level === "error"));
-    this.wfIndex = Math.max(0, firstValid);
+    this.preset = { ...(prefill?.inputs ?? {}) };
+    const valid = (w: WorkflowInfo) => !w.load.diagnostics.some((d) => d.level === "error");
+    const wanted = prefill?.workflow ? workflows.findIndex((w) => valid(w) && w.name === prefill.workflow) : -1;
+    this.wfIndex = wanted >= 0 ? wanted : Math.max(0, workflows.findIndex(valid));
+    if (this.preset.task) this.task.setValue(this.preset.task);
     this.syncInputs();
+    // with everything filled in, ⏎ starts: put the cursor on the last field
+    if (this.preset.task) this.field = this.fieldCount - 1;
   }
 
   private get current(): WorkflowInfo | undefined {
@@ -218,7 +231,15 @@ export class NewRunDialog implements Dialog {
   private syncInputs(): void {
     const names = (this.current?.inputs ?? []).filter((n) => n !== "task");
     const next = new Map<string, Input>();
-    for (const name of names) next.set(name, this.extraInputs.get(name) ?? new Input({ prompt: "" }));
+    for (const name of names) {
+      let input = this.extraInputs.get(name);
+      if (!input) {
+        input = new Input({ prompt: "" });
+        const value = this.preset[name];
+        if (value) input.setValue(value);
+      }
+      next.set(name, input);
+    }
     this.extraInputs = next;
   }
 
