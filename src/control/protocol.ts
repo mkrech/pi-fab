@@ -110,6 +110,8 @@ export interface RunSummary {
   tokens: number;
   diff?: { files: number; added: number; removed: number };
   prUrl?: string;
+  /** Base branch moved since the run started: commits it lacks and files that would conflict */
+  base?: { branch: string; behind: number; conflicts: string[] };
   createdAt: number;
   updatedAt: number;
 }
@@ -132,6 +134,7 @@ export function summarizeRun(s: RunState): RunSummary {
   if (s.diff) summary.diff = { ...s.diff };
   const pr = prUrlOf(s);
   if (pr) summary.prUrl = pr;
+  if (s.baseStatus && s.baseStatus.behind > 0) summary.base = { branch: s.baseBranch, behind: s.baseStatus.behind, conflicts: [...s.baseStatus.conflicts] };
   const q = s.pending;
   if (q) {
     summary.question = {

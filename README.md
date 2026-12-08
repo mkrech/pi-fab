@@ -75,8 +75,9 @@ Relative paths are relative to the repo; `--worktrees=<dir>` works too. A direct
 | `w` / `s` | watch: live stream from pi. Input is sent with `⏎` as steer, toggled with `tab` as follow-up |
 | `a` | answer an open question (human gate or dialog of a pi extension), optionally with a note via `tab` |
 | `D` | diff of the run against the base |
-| `m` | merge a successfully finished run (`--no-ff`), remove worktree and branch; on conflicts, or if the run creates a file that is unversioned in the repo (e.g. an old `.board/check.sh`), nothing is changed |
+| `m` | merge a successfully finished run (`--no-ff`), remove worktree and branch; if the base branch moved since the run started, it offers `u` first; on conflicts, or if the run creates a file that is unversioned in the repo (e.g. an old `.board/check.sh`), nothing is changed |
 | `s` on a ticket | start a run for it (see [Backlog](#backlog)) |
+| `u` | update a finished run with its base branch: merge the base in, an agent resolves conflicts, checks and review run again, see [Updating a run](#updating-a-run) |
 | `p` | deliver a successfully finished run as a pull/merge request instead of `m`: push, open the request, wait for CI ⇄ fix CI; also tries a failed delivery again. See [Pull requests](#pull-and-merge-requests) |
 | `d` | discard a finished run (deletes worktree and branch) |
 | `x` | cancel a running run (worktree is kept) |
@@ -87,6 +88,17 @@ Relative paths are relative to the repo; `--worktrees=<dir>` works too. A direct
 | `q` | quit; active runs are cancelled after confirmation and shown as "interrupted" on the next start |
 
 If a command node fails and its output contains a line `FAIL: …`, `ERROR: …` or `Fehler: …`, the card shows that line instead of just `exit 1`.
+
+### Updating a run
+
+Runs started from the same base branch may change the same files, e.g. tickets 02, 03 and 04 that all extend the table ticket 01 created. Once one of them is merged, the others are behind the base, and merging them could conflict or break what landed. The board checks every finished run against the base after each merge (git merge-tree, nothing is touched):
+
+| Card | Meaning |
+|---|---|
+| `⚠ main moved (+2): update first` | the base has new commits; merging would work, but the run's checks and review did not see them |
+| `⚠ conflicts with main: calc/cli.py` | merging now would conflict in these files |
+
+`u` (or `m` on such a run, which asks first) runs `lib/update.fabro` in the run's worktree: merge the base in (a merge, not a rebase, so checkpoints and version tags stay), on conflicts an agent resolves them keeping both sides' behaviour (it reads the run's task and the commits that landed), a script checks that no conflict markers are left and commits the merge, then the checks with fix loop and a review that the run's change still works and nothing from the base was lost. The run goes back through Verify into Merge; `D` shows the diff including the merge, `m` merges it. If the update fails (e.g. the conflict could not be resolved in three rounds), the run fails with the merge left in its worktree: resolve it there by hand and `m`, or `u` again, which starts afresh. Runs with versions merge their last version as it was and are not updated; delivered runs are updated on the forge. The repo's `.board/workflows/lib/update.fabro` overrides the bundled one.
 
 ### Resuming after a restart
 
@@ -399,7 +411,7 @@ node scripts/e2e.ts         # quick workflow with real pi in a throwaway repo
 | `src/tui/` | board, detail, watch, diff, dialogs |
 | `src/control/` | control socket: protocol, server (in the board process), client |
 | `extension/` | pi extension: `board_status`, `board_answer`, `/board`, footer and notifications |
-| `examples/workflows/` | example workflows, `prompts/`, `scripts/` and the delivery building block `lib/deliver-pr.fabro` |
+| `examples/workflows/` | example workflows, `prompts/`, `scripts/` and the building blocks `lib/deliver-pr.fabro` (delivery) and `lib/update.fabro` (update with the base) |
 | `docs/` | `decisions.md` (deviations from Fabro), `ideas.md` (ideas without order), `architecture.svg` |
 
 ## Security

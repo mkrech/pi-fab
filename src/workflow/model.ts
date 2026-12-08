@@ -110,6 +110,12 @@ export interface Workflow {
    * (pull_request=true) or when a finished run is delivered with p.
    */
   delivery?: string;
+  /**
+   * House node of the attached update (lib/update.fabro): merges the base branch into the run,
+   * resolves conflicts, checks and reviews. Like the delivery not reachable from the start; the
+   * runner enters it when a finished run is brought up to date (key u, or m on a stale run).
+   */
+  update?: string;
 }
 
 export function str(attrs: Attrs, key: string): string | undefined {

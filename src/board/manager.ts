@@ -7,12 +7,12 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WorkflowRunner } from "../engine/runner.ts";
-import { DELIVERY_NODE_KEY, createRunState, deliveryStateBlocker, inDelivery, prUrlOf } from "../engine/state.ts";
+import { DELIVERY_NODE_KEY, UPDATE_NODE_KEY, createRunState, deliveryStateBlocker, inDelivery, inUpdate, prUrlOf } from "../engine/state.ts";
 import type { Executors, LogEntry, QuestionAnswer, RunState } from "../engine/types.ts";
 import * as gitOps from "../exec/git.ts";
 import { type LockInfo, acquireLock } from "./lock.ts";
 import { createLocalExecutors } from "../exec/local.ts";
-import { DELIVERY_UNAVAILABLE, type LoadResult, deliveryUnavailableReason, isFile, loadRunWorkflow, loadWorkflowFile } from "../workflow/load.ts";
+import { DELIVERY_UNAVAILABLE, type LoadResult, UPDATE_UNAVAILABLE, deliveryUnavailableReason, isFile, loadRunWorkflow, loadWorkflowFile } from "../workflow/load.ts";
 import { hasErrors } from "../workflow/validate.ts";
 import { placeholders } from "../workflow/template.ts";
 import { type Workflow, bool, parseDuration, str } from "../workflow/model.ts";
@@ -282,7 +282,7 @@ export class RunManager {
         }
         // the dialog refuses to start a run that promises a PR/MR it cannot open
         if (load.workflow && bool(load.workflow.attrs, "pull_request") && !hasErrors(load.diagnostics)) {
-          const why = deliveryUnavailableReason(loadRunWorkflow(path, this.deliveryPath()));
+          const why = deliveryUnavailableReason(loadRunWorkflow(path, this.deliveryPath(), this.updatePath()));
           if (why) load.diagnostics.push({ level: "error", message: `pull_request=true, but the delivery as PR/MR is unavailable: ${why}` });
         }
         result.push({ path, name: load.workflow?.name ?? file, bundled, load, inputs: [...inputs] });
@@ -296,7 +296,7 @@ export class RunManager {
   // ---------------------------------------------------------------- Creating and controlling runs
 
   async createRun(workflowPath: string, title: string, inputs: Record<string, string>): Promise<RunState> {
-    const load = loadRunWorkflow(workflowPath, this.deliveryPath());
+    const load = loadRunWorkflow(workflowPath, this.deliveryPath(), this.updatePath());
     if (!load.workflow || load.diagnostics.some((d) => d.level === "error")) {
       throw new Error(`Invalid workflow: ${load.diagnostics.filter((d) => d.level === "error").map((d) => d.message).join("; ")}`);
     }
@@ -352,10 +352,17 @@ export class RunManager {
     if (!existsSync(s.workflowPath)) return `The workflow file ${s.workflowPath} no longer exists`;
     // interrupted in the delivery: it needs the delivery file to continue
     if (inDelivery(s)) {
-      const load = loadRunWorkflow(s.workflowPath, this.deliveryPath());
+      const load = loadRunWorkflow(s.workflowPath, this.deliveryPath(), this.updatePath());
       if (load.workflow?.delivery !== s.context[DELIVERY_NODE_KEY]) {
         const why = deliveryUnavailableReason(load) ?? `the delivery node is now ${load.workflow?.delivery}, not ${String(s.context[DELIVERY_NODE_KEY])}`;
         return `The run stopped in its delivery as PR/MR, which cannot continue: ${why}`;
+      }
+    }
+    // interrupted in the update: it needs the update file to continue
+    if (inUpdate(s)) {
+      const load = loadRunWorkflow(s.workflowPath, this.deliveryPath(), this.updatePath());
+      if (load.workflow?.update !== s.context[UPDATE_NODE_KEY]) {
+        return `The run stopped in its update with ${s.baseBranch}, which cannot continue: lib/update.fabro is missing or changed; use u to start the update again`;
       }
     }
     return undefined;
@@ -369,12 +376,90 @@ export class RunManager {
     const blocker = this.resumeBlocker(id);
     if (blocker) throw new Error(blocker);
     const run = this.runs.get(id)!;
-    const load = loadRunWorkflow(run.state.workflowPath, this.deliveryPath());
+    const load = loadRunWorkflow(run.state.workflowPath, this.deliveryPath(), this.updatePath());
     if (!load.workflow || load.diagnostics.some((d) => d.level === "error")) {
       throw new Error(`Invalid workflow: ${load.diagnostics.filter((d) => d.level === "error").map((d) => d.message).join("; ")}`);
     }
     this.ensureBoardDirs();
     this.startRunner(run, load.workflow);
+  }
+
+  /** Update sub-workflow: the repo's .board/workflows/lib/update.fabro, otherwise the bundled one */
+  updatePath(): string {
+    const own = join(this.boardDir, "workflows", "lib", "update.fabro");
+    return isFile(own) ? own : join(BUNDLED_WORKFLOWS, "lib", "update.fabro");
+  }
+
+  /**
+   * Can this run be brought up to date with its base (key u)? Otherwise returns the reason.
+   * Finished runs that would be merged locally: succeeded, a failed update (tried again), or a
+   * failed delivery before a request was opened.
+   */
+  updateBlocker(id: string): string | undefined {
+    const check = this.checkUpdate(id);
+    return "blocker" in check ? check.blocker : undefined;
+  }
+
+  /**
+   * Bring a finished run up to date with its base branch: runs lib/update.fabro (merge in the
+   * base, an agent resolves conflicts, checks ⇄ fix, review) in the run's worktree and branch.
+   */
+  async update(id: string): Promise<void> {
+    const check = this.checkUpdate(id);
+    if ("blocker" in check) throw new Error(check.blocker);
+    // a failed update left its merge in progress: start the next one from the run's last commit
+    if (await gitOps.mergeInProgress(check.run.state.worktree)) await gitOps.git(check.run.state.worktree, ["merge", "--abort"]);
+    delete check.run.state.baseStatus;
+    this.ensureBoardDirs();
+    this.startRunner(check.run, check.workflow, { update: true });
+  }
+
+  private checkUpdate(id: string): { blocker: string } | { run: ManagedRun; workflow: Workflow } {
+    const run = this.runs.get(id);
+    if (!run) return { blocker: "Run not found" };
+    const s = run.state;
+    if (this.options.noGit) return { blocker: "No git in the demo: nothing to update" };
+    if (s.status === "running" || s.status === "waiting") return { blocker: "The run is still active" };
+    if (prUrlOf(s)) return { blocker: "The run was delivered as a pull/merge request; update it there" };
+    if ((s.versions?.length ?? 0) > 0) return { blocker: "Runs with versions merge their last version; updating would mix later work into it" };
+    const retry = s.status === "failed" && (inUpdate(s) || inDelivery(s));
+    if (s.status !== "succeeded" && !retry) return { blocker: "Only successfully finished runs can be updated (or a failed update tried again)" };
+    if (!existsSync(s.worktree)) return { blocker: `The worktree ${s.worktree} no longer exists` };
+    if (!existsSync(s.workflowPath)) return { blocker: `The workflow file ${s.workflowPath} no longer exists` };
+    const load = loadRunWorkflow(s.workflowPath, this.deliveryPath(), this.updatePath());
+    if (!load.workflow || hasErrors(load.diagnostics)) {
+      return { blocker: `Invalid workflow: ${load.diagnostics.filter((d) => d.level === "error").map((d) => d.message).join("; ")}` };
+    }
+    if (!load.workflow.update) {
+      const note = load.diagnostics.find((d) => d.message.startsWith(UPDATE_UNAVAILABLE));
+      return { blocker: note?.message ?? `${UPDATE_UNAVAILABLE}: lib/update.fabro not found` };
+    }
+    return { run, workflow: load.workflow };
+  }
+
+  /**
+   * Check every finished run that would be merged locally against the base branch: how far
+   * behind it is and what would conflict (git merge-tree, nothing is touched). The board calls
+   * this after a merge and when it starts; cards show the result.
+   */
+  async refreshBaseStatus(): Promise<void> {
+    if (this.options.noGit) return;
+    const finished = [...this.runs.values()].map((r) => r.state).filter((s) => s.status === "succeeded" && !prUrlOf(s) && !s.merged && existsSync(s.worktree));
+    await Promise.all(
+      finished.map(async (s) => {
+        const started = Date.now();
+        try {
+          const { behind, conflicts } = await gitOps.baseStatus(this.repo, s.baseBranch, s.branch);
+          // checks run concurrently (after every merge, when a run finishes): an older one must not
+          // overwrite a newer result, nor mark a run that started updating meanwhile
+          if (s.status !== "succeeded" || (s.baseStatus && s.baseStatus.checkedAt > started)) return;
+          s.baseStatus = { behind, conflicts, checkedAt: started };
+        } catch {
+          if (s.status === "succeeded") delete s.baseStatus;
+        }
+      }),
+    );
+    this.notify();
   }
 
   /** Delivery sub-workflow: the repo's .board/workflows/lib/deliver-pr.fabro, otherwise the bundled one */
@@ -424,7 +509,7 @@ export class RunManager {
       }
     }
     if (!existsSync(s.workflowPath)) return { blocker: `The workflow file ${s.workflowPath} no longer exists` };
-    const load = loadRunWorkflow(s.workflowPath, this.deliveryPath());
+    const load = loadRunWorkflow(s.workflowPath, this.deliveryPath(), this.updatePath());
     if (!load.workflow || hasErrors(load.diagnostics)) {
       return { blocker: `Invalid workflow: ${load.diagnostics.filter((d) => d.level === "error").map((d) => d.message).join("; ")}` };
     }
@@ -434,7 +519,7 @@ export class RunManager {
   }
 
   /** Start the runner for a run and connect it to persistence, diff and log */
-  private startRunner(managed: ManagedRun, workflow: Workflow, extra: { deliver?: boolean } = {}): void {
+  private startRunner(managed: ManagedRun, workflow: Workflow, extra: { deliver?: boolean; update?: boolean } = {}): void {
     const state = managed.state;
     const executors = this.options.executors?.(state) ?? createLocalExecutors({
       sessionDir: join(this.boardDir, "sessions"),
@@ -462,6 +547,8 @@ export class RunManager {
       if (this.shuttingDown) return;
       this.persistNow(final);
       void this.refreshDiff(final);
+      // a finished run is checked against its base right away, so its card says whether m merges it
+      if (final.status === "succeeded") void this.refreshBaseStatus();
       this.notify();
     });
   }
@@ -558,6 +645,21 @@ export class RunManager {
     return last ? { ref: last.tag, label: `v${last.n} (${last.tag})` } : { ref: s.branch, label: s.branch };
   }
 
+  /**
+   * Must the run be brought up to date before m merges it? The base branch moved since the run
+   * started, so its checks and review did not see what landed meanwhile; with conflicts, m could
+   * not merge it at all. Runs with versions merge their version as it was (no update).
+   */
+  async needsUpdate(id: string): Promise<{ behind: number; conflicts: string[] } | undefined> {
+    const s = this.runs.get(id)?.state;
+    if (!s || this.options.noGit || (s.versions?.length ?? 0) > 0 || !existsSync(s.worktree)) return undefined;
+    const started = Date.now();
+    const status = await gitOps.baseStatus(this.repo, s.baseBranch, s.branch);
+    s.baseStatus = { ...status, checkedAt: started };
+    this.notify();
+    return status.behind > 0 ? status : undefined;
+  }
+
   /** Merge allowed? Successful runs always, finished runs with a published version too */
   mergeBlocker(id: string): string | undefined {
     const s = this.runs.get(id)?.state;
@@ -565,6 +667,8 @@ export class RunManager {
     const pr = prUrlOf(s);
     if (pr) return `This run was delivered as a pull/merge request (${pr}); merge it there, then remove the run with d`;
     if (s.status === "succeeded") return undefined;
+    // a failed update leaves the run as it was before it: still mergeable after a look, or u again
+    if (s.status === "failed" && inUpdate(s)) return undefined;
     if (s.status === "running" || s.status === "waiting") return "The run is still active";
     // the work succeeded, only its delivery failed before a request was opened: merging locally is fine
     if (s.status === "failed" && inDelivery(s)) return undefined;
@@ -580,6 +684,13 @@ export class RunManager {
     if (blocker) throw new Error(blocker);
     const target = this.mergeTarget(id)!;
     if (!this.options.noGit) {
+      // a failed update leaves its merge of the base half done in the worktree: finish or abort it first
+      if (existsSync(s.worktree) && (await gitOps.mergeInProgress(s.worktree))) {
+        throw new Error(
+          `The worktree ${s.worktree} has an unfinished merge of ${s.baseBranch} (the update stopped at conflicts). ` +
+            `Resolve and commit it there, or abort it with git merge --abort, then m again; or u to let an agent try again`,
+        );
+      }
       // without versions the whole branch is merged, so commit pending changes first
       if (!s.versions?.length && existsSync(s.worktree)) await gitOps.commitAll(s.worktree, `pi-board(${s.id}): final changes`);
       const what = s.versions?.length ? `, ${target.label}` : "";
@@ -590,6 +701,8 @@ export class RunManager {
     this.persistNow(s);
     this.runs.delete(id);
     this.notify();
+    // the base moved: the other finished runs are now behind it, maybe in conflict
+    void this.refreshBaseStatus();
   }
 
   /** Discard a run: delete worktree and branch (finished runs only) */

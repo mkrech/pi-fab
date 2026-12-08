@@ -2,7 +2,7 @@
 
 import type { BoardColumn, Column } from "../board/columns.ts";
 import { remainingOf } from "../engine/runner.ts";
-import { deliveryStateBlocker, inDelivery, prUrlOf } from "../engine/state.ts";
+import { deliveryStateBlocker, inDelivery, inUpdate, prUrlOf } from "../engine/state.ts";
 import type { RunState } from "../engine/types.ts";
 import { c, formatDuration, formatRunCost, formatTokens } from "./draw.ts";
 
@@ -71,6 +71,9 @@ export function statusLine(state: RunState, now: number): string {
     case "succeeded": {
       const pr = prUrlOf(state);
       if (pr) return c.green("✓ PR ") + c.gray(pr.replace(/^https?:\/\//, ""));
+      const base = state.baseStatus;
+      if (base && base.conflicts.length > 0) return c.red(`⚠ conflicts with ${state.baseBranch}: ${base.conflicts.join(", ")}`);
+      if (base && base.behind > 0) return c.orange(`⚠ ${state.baseBranch} moved (+${base.behind}): update first`);
       const cmd = lastCommandStage(state);
       const checks = cmd ? (cmd.status === "succeeded" ? c.green(`✓ ${cmd.nodeId}`) : c.red(`✗ ${cmd.nodeId}`)) + " · " : "";
       return `${checks}${c.green("✓ ready to merge")}`;
@@ -123,6 +126,9 @@ export function cardHints(state: RunState, column: Column, compact: boolean): st
       // a failed delivery: retry with p; m only while no request was opened
       if (state.status === "failed" && inDelivery(state)) return [...(pr ? [] : [k("m", "erge")]), ...p, k("d", "iscard")].join(" ");
       if (pr) return k("d", "iscard");
+      // a failed update: try it again, or merge the run as it was
+      if (state.status === "failed" && inUpdate(state)) return [k("u", "pdate"), k("m", "erge"), k("d", "iscard")].join(" ");
+      if (state.status === "succeeded" && (state.baseStatus?.behind ?? 0) > 0) return [k("u", "pdate"), ...p, k("d", "iscard")].join(" ");
       if (state.status === "succeeded") return [k("m", "erge"), ...p, k("d", "iscard")].join(" ");
       return [...(versions ? [k("m", "erge")] : []), k("d", "iscard")].join(" ");
     }

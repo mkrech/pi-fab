@@ -31,6 +31,10 @@ function formatRun(r: RunSummary, full: boolean): string[] {
   const lines = [`  #${r.id} [${COLUMN_TITLES[r.column]}] ${r.title} — ${r.workflow}${r.node ? ` › ${r.node}` : ""} (${r.status})`];
   if (r.error && r.status === "failed") lines.push(`     error: ${r.error}`);
   if (r.prUrl) lines.push(`     PR: ${r.prUrl}`);
+  if (r.base) {
+    const conflicts = r.base.conflicts.length > 0 ? `, conflicts in ${r.base.conflicts.join(", ")}` : "";
+    lines.push(`     ⚠ ${r.base.branch} moved (+${r.base.behind})${conflicts}: update it on the board with u before merging`);
+  }
   const q = r.question;
   if (q) {
     lines.push(`     ? ${q.title}${q.message ? ` — ${q.message}` : ""}`);

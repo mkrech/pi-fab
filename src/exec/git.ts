@@ -94,10 +94,23 @@ export async function createWorktree(repo: string, path: string, branch: string,
 
 /** Commit all changes; false if there was nothing to commit */
 export async function commitAll(cwd: string, message: string): Promise<boolean> {
+  // a merge in progress (e.g. the update stopped at conflicts) is left alone: adding everything
+  // would commit the conflict markers as a resolved merge; the stage resolving it commits it
+  if (await mergeInProgress(cwd)) return false;
   await git(cwd, ["add", "-A"]);
   if ((await git(cwd, ["diff", "--cached", "--name-only"])).trim() === "") return false;
   await git(cwd, ["-c", "user.name=pi-board", "-c", "user.email=pi-board@localhost", "commit", "-q", "--no-verify", "-m", message]);
   return true;
+}
+
+/** Is a merge in progress in the worktree (MERGE_HEAD exists)? */
+export async function mergeInProgress(cwd: string): Promise<boolean> {
+  try {
+    await git(cwd, ["rev-parse", "-q", "--verify", "MERGE_HEAD"]);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function parseShortstat(text: string): DiffStat {
@@ -165,6 +178,16 @@ export async function mergeConflicts(repo: string, base: string, branch: string)
     }
     throw new GitError(`git merge-tree: ${(e.stderr || e.message).trim()}`);
   }
+}
+
+/**
+ * How a run branch stands against its base: how many commits of the base it lacks (0 = up to
+ * date), and which files would conflict when merging it now (merge-tree, nothing is touched).
+ */
+export async function baseStatus(repo: string, base: string, branch: string): Promise<{ behind: number; conflicts: string[] }> {
+  const behind = Number((await git(repo, ["rev-list", "--count", `${branch}..${base}`])).trim()) || 0;
+  const conflicts = behind > 0 ? await mergeConflicts(repo, base, branch) : [];
+  return { behind, conflicts };
 }
 
 export class MergeConflictError extends GitError {

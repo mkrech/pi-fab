@@ -60,6 +60,18 @@ export const DELIVERY_KEY = "internal.delivery";
 /** Context key: house node of the delivery, so a failed delivery can be told apart from a failed run */
 export const DELIVERY_NODE_KEY = "internal.delivery_node";
 
+/** Context key: house node of the update with the base branch, so a failed update can be told apart */
+export const UPDATE_NODE_KEY = "internal.update_node";
+/** Context key: the base branch the update merges in (read by lib/update.fabro as inputs.base) */
+export const UPDATE_BASE_KEY = "update_base";
+
+/** Is the run's current node the update node or inside it? */
+export function inUpdate(state: RunState): boolean {
+  const house = state.context[UPDATE_NODE_KEY];
+  const node = state.currentNode;
+  return typeof house === "string" && node !== undefined && (node === house || node.startsWith(`${house}/`));
+}
+
 /** Is the run's current node the delivery node or inside it? */
 export function inDelivery(state: RunState): boolean {
   const house = state.context[DELIVERY_NODE_KEY];

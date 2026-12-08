@@ -224,6 +224,51 @@ export class BoardApp implements Component, Focusable {
       this.notify(blocker, "error");
       return;
     }
+    // the base moved since the run started: bring it up to date first, its checks and review
+    // did not see what landed meanwhile (with conflicts, m could not merge it at all)
+    void this.manager.needsUpdate(run.id).then(
+      (stale) => {
+        if (stale) this.offerUpdate(run.id, stale, true);
+        else this.askMerge(run.id);
+        this.tui.requestRender();
+      },
+      () => {
+        this.askMerge(run.id);
+        this.tui.requestRender();
+      },
+    );
+  }
+
+  /** u, or m on a stale run: confirm bringing the run up to date with its base */
+  private offerUpdate(runId: string | undefined, stale?: { behind: number; conflicts: string[] }, fromMerge = false): void {
+    const run = runId ? this.manager.get(runId)?.state : undefined;
+    if (!run) return;
+    const blocker = this.manager.updateBlocker(run.id);
+    if (blocker) {
+      this.notify(blocker, "error");
+      return;
+    }
+    const status = stale ?? run.baseStatus;
+    const behind = status ? `${run.baseBranch} has ${status.behind} new commit(s) since this run started. ` : "";
+    const conflicts = status?.conflicts.length ? `They conflict with it in: ${status.conflicts.join(", ")}; an agent resolves that. ` : "";
+    const why = fromMerge ? "Before merging, bring the run up to date: " : "";
+    this.dialog = new ConfirmDialog(
+      "Update with base",
+      `${why}${behind}${conflicts}Merge ${run.baseBranch} into ${run.branch}, then run checks and review again? The run goes back to Verify; merge it with m afterwards.`,
+      () => {
+        this.dialog = undefined;
+        if (this.view.kind !== "board") this.view = { kind: "board" };
+        void this.attempt(() => this.manager.update(run.id), `Run ${run.id}: updating with ${run.baseBranch}`);
+      },
+      () => {
+        this.dialog = undefined;
+      },
+    );
+  }
+
+  private askMerge(runId: string): void {
+    const run = this.manager.get(runId)?.state;
+    if (!run) return;
     const target = this.manager.mergeTarget(run.id)!;
     const note = run.versions?.length
       ? ` The last published version ${target.label} is merged; later, unpublished changes are not.`
@@ -466,6 +511,9 @@ export class BoardApp implements Component, Focusable {
         return true;
       case "D":
         void this.openDiff(runId);
+        return true;
+      case "u":
+        this.offerUpdate(runId);
         return true;
     }
     return false;

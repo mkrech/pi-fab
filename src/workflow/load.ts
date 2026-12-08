@@ -121,10 +121,68 @@ export function deliveryUnavailableReason(load: LoadResult): string | undefined 
  * lib/deliver-pr.fabro) attached with attachDelivery. Without deliveryPath, or if the workflow
  * has errors, the result is that of loadWorkflowFile.
  */
-export function loadRunWorkflow(path: string, deliveryPath?: string): LoadResult {
+export function loadRunWorkflow(path: string, deliveryPath?: string, updatePath?: string): LoadResult {
   const load = loadWorkflowFile(path);
-  if (!deliveryPath || !load.workflow || hasErrors(load.diagnostics)) return load;
-  return { workflow: load.workflow, diagnostics: [...load.diagnostics, ...attachDelivery(load.workflow, deliveryPath)] };
+  if (!load.workflow || hasErrors(load.diagnostics)) return load;
+  const diagnostics = [...load.diagnostics];
+  if (deliveryPath) diagnostics.push(...attachDelivery(load.workflow, deliveryPath));
+  if (updatePath) diagnostics.push(...attachUpdate(load.workflow, updatePath));
+  return { workflow: load.workflow, diagnostics };
+}
+
+/** Start of the diagnostic when no update could be attached */
+export const UPDATE_UNAVAILABLE = "Update with the base branch unavailable";
+/** Label of the update node on the card and in the detail view */
+export const UPDATE_LABEL = "Update with base";
+
+/**
+ * Attach the update sub-workflow (lib/update.fabro) as a house node "update" (update_2 … if the
+ * name is taken), like attachDelivery: unreachable from the start, with an edge to the exit on
+ * success; the runner enters it for u. Errors in the file are a warning, then u is unavailable.
+ */
+export function attachUpdate(workflow: Workflow, updatePath: string): Diagnostic[] {
+  if (workflow.update) return [];
+  const exit = [...workflow.nodes.values()].find((n) => n.type === "exit" && !n.scope);
+  if (!exit) return [];
+  const child = isFile(updatePath) ? loadWorkflowFile(updatePath, workflow.sourcePath ? [workflow.sourcePath] : []) : undefined;
+  if (!child?.workflow || hasErrors(child.diagnostics)) {
+    const why = child ? child.diagnostics.filter((d) => d.level === "error").map((d) => d.message).join("; ") : "file not found";
+    return [{ level: "warning", message: `${UPDATE_UNAVAILABLE}: ${updatePath}: ${why}` }];
+  }
+  const candidates = ["update", ...Array.from({ length: 98 }, (_, i) => `update_${i + 2}`)];
+  const id = candidates.find((c) => !workflow.nodes.has(c) && ![...workflow.nodes.keys()].some((k) => k.startsWith(`${c}/`)));
+  if (!id) return [{ level: "warning", message: `${UPDATE_UNAVAILABLE}: no free node ID (update, update_2 … are all taken)` }];
+  const text = (value: string) => ({ text: value, quoted: true });
+  const house: WorkflowNode = {
+    id,
+    type: "stack.manager_loop",
+    shape: "house",
+    label: UPDATE_LABEL,
+    classes: [],
+    // the child gets the run's task and base branch
+    attrs: {
+      shape: text("house"),
+      label: text(UPDATE_LABEL),
+      "stack.child_workflow": text(updatePath),
+      "inputs.task": text("{{ inputs.task }}"),
+      "inputs.base": text("{{ context.update_base }}"),
+    },
+    line: 0,
+  };
+  workflow.nodes.set(id, house);
+  workflow.edges.push({
+    from: id,
+    to: exit.id,
+    conditionText: "outcome=succeeded",
+    condition: parseCondition("outcome=succeeded"),
+    weight: 0,
+    freeform: false,
+    line: 0,
+    attrs: {},
+  });
+  inlineSubflow(workflow, house, child.workflow, resolve(updatePath));
+  workflow.update = id;
+  return [];
 }
 
 /**

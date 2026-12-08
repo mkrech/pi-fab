@@ -118,6 +118,12 @@ export interface RunState {
   stopRequested?: boolean;
   /** Published versions (nodes with version=true) */
   versions?: VersionRecord[];
+  /**
+   * How the run branch stands against its base, checked by the board for finished runs (not
+   * persisted meaning: refreshed after every merge): commits of the base it lacks, and the files
+   * that would conflict. behind > 0 means m first brings the run up to date (u).
+   */
+  baseStatus?: { behind: number; conflicts: string[]; checkedAt: number };
 }
 
 export interface VersionRecord {

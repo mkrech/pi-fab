@@ -188,6 +188,9 @@ export function validateWorkflow(workflow: Workflow): Diagnostic[] {
   if (str(workflow.attrs, "delivery") !== undefined && bool(workflow.attrs, "delivery") === undefined) {
     error("Graph attribute delivery must be true or false");
   }
+  if (str(workflow.attrs, "update") !== undefined && bool(workflow.attrs, "update") === undefined) {
+    error("Graph attribute update must be true or false");
+  }
   // pull_request=true together with an own delivery node is reported in load.ts, after expansion
   if (str(workflow.attrs, "budget_steer") !== undefined && bool(workflow.attrs, "budget_steer") === undefined) {
     error("Graph attribute budget_steer must be true or false");

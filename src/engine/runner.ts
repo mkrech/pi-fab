@@ -26,7 +26,7 @@ import type {
   UiResponse,
 } from "./types.ts";
 import { PHASES, type Phase } from "./types.ts";
-import { DELIVERY_KEY, DELIVERY_NODE_KEY, inDelivery, prUrlOf } from "./state.ts";
+import { DELIVERY_KEY, DELIVERY_NODE_KEY, UPDATE_BASE_KEY, UPDATE_NODE_KEY, inDelivery, inUpdate, prUrlOf } from "./state.ts";
 
 export interface RunnerOptions {
   onChange?: (state: RunState) => void;
@@ -41,6 +41,11 @@ export interface RunnerOptions {
    * (Workflow.delivery, see loadRunWorkflow) instead of resuming or starting.
    */
   deliver?: boolean;
+  /**
+   * Bring a finished run up to date with its base branch (key u): start at the update node
+   * (Workflow.update, see loadRunWorkflow) instead of resuming or starting.
+   */
+  update?: boolean;
   /**
    * Does the run have changes a pull/merge request would contain? pull_request=true skips runs
    * without, as Fabro does (pr-create.sh refuses them too). Without this option: assumed yes.
@@ -142,7 +147,7 @@ export class WorkflowRunner {
     this.executors = executors;
     this.options = options;
     // An interrupted or cancelled run with a current node is resumed
-    this.resuming = !options.deliver && (state.status === "interrupted" || state.status === "cancelled") && state.currentNode !== undefined;
+    this.resuming = !options.deliver && !options.update && (state.status === "interrupted" || state.status === "cancelled") && state.currentNode !== undefined;
   }
 
   /** Is this runner resuming an interrupted run? */
@@ -225,6 +230,8 @@ export class WorkflowRunner {
       if (!currentId) throw new Error("Workflow has no start node");
       if (this.options.deliver) {
         currentId = this.prepareDelivery("manual");
+      } else if (this.options.update) {
+        currentId = this.prepareUpdate();
       } else if (this.resuming) {
         if (!this.workflow.nodes.has(currentId)) throw new Error(`Cannot resume: node "${currentId}" no longer exists in the workflow`);
         this.prepareResume(currentId);
@@ -329,6 +336,11 @@ export class WorkflowRunner {
           if (result.summary !== undefined) stage.summary = result.summary;
           throw new Error(`Delivery as PR/MR failed${result.outcome.failureReason ? `: ${result.outcome.failureReason}` : ""}`);
         }
+        // Neither does a failed update: the worktree keeps its state for a look by hand
+        if (node.id === this.workflow.update && result.outcome.status === "failed") {
+          if (result.summary !== undefined) stage.summary = result.summary;
+          throw new Error(`Update with ${this.state.baseBranch} failed${result.outcome.failureReason ? `: ${result.outcome.failureReason}` : ""}`);
+        }
         const selection = selectNext(this.workflow, node.id, result.outcome, this.state.context);
         if (node.type !== "conditional") {
           this.state.context.outcome = selection.status;
@@ -396,8 +408,8 @@ export class WorkflowRunner {
     this.state.versions ??= [];
     this.state.activeMs ??= 0;
     this.state.activeSince = this.now();
-    // not when resuming in the delivery, which runs without the budget (see prepareDelivery)
-    if (this.state.budgetMs === undefined && !inDelivery(this.state)) {
+    // not when resuming in the delivery or update, which run without the budget (see prepareDelivery)
+    if (this.state.budgetMs === undefined && !inDelivery(this.state) && !inUpdate(this.state)) {
       const budget = parseDuration(str(this.workflow.attrs, "budget"));
       if (budget !== undefined) this.state.budgetMs = budget;
     }
@@ -460,6 +472,36 @@ export class WorkflowRunner {
       }
     }
     return true;
+  }
+
+  /**
+   * Start the update sub-workflow afresh (also after a failed update); returns the node to go to.
+   * Like a delivery it runs without the run's budget and soft stop, and resets the visits of its
+   * node and of the exit.
+   */
+  private prepareUpdate(): string {
+    const house = this.workflow.update;
+    if (!house) throw new Error("This run cannot be updated: lib/update.fabro is missing or invalid");
+    for (const key of Object.keys(this.state.context)) {
+      if (key.startsWith(`internal.subflow.${house}.`)) delete this.state.context[key];
+    }
+    this.state.context[UPDATE_NODE_KEY] = house;
+    this.state.context[UPDATE_BASE_KEY] = this.state.baseBranch;
+    delete this.state.visits[house];
+    const exit = [...this.workflow.nodes.values()].find((n) => n.type === "exit" && !n.scope);
+    if (exit) delete this.state.visits[exit.id];
+    delete this.state.stopRequested;
+    delete this.state.budgetMs;
+    if (this.budgetTimer) clearInterval(this.budgetTimer);
+    this.budgetTimer = undefined;
+    this.updateBudgetContext();
+    delete this.state.error;
+    delete this.state.finishedAt;
+    delete this.state.pending;
+    this.incoming = undefined;
+    this.log({ kind: "info", text: `Updating with ${this.state.baseBranch}` });
+    this.changed();
+    return house;
   }
 
   /** Start the delivery sub-workflow afresh (also after a failed delivery); returns the node to go to */

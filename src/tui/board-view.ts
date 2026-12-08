@@ -170,7 +170,7 @@ export function renderBoard(model: BoardModel, width: number, height: number): s
   const inBacklog = BOARD_COLUMNS[model.selectedColumn]?.id === "backlog";
   const keys = inBacklog
     ? " ←→ column  ↑↓ ticket  ⏎ show ticket  s start run  n new run  / search  q quit"
-    : " ←→ column  ↑↓ card  ⏎ details  n new run  w watch  s steer  a answer  m merge  p PR  r resume  f finish  b budget  d discard  x abort  / search  q quit";
+    : " ←→ column  ↑↓ card  ⏎ details  n new run  w watch  s steer  a answer  m merge  u update  p PR  r resume  f finish  b budget  d discard  x abort  / search  q quit";
   out.push(fit("", width));
   out.push(fit(c.gray(keys) + scrollHint, width));
   while (out.length < height) out.splice(out.length - 2, 0, " ".repeat(width));

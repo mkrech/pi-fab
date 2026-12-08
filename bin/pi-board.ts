@@ -194,6 +194,8 @@ async function main(): Promise<number> {
   // release the lock on unexpected exit too (crash, process.exit)
   process.on("exit", () => manager.unlock());
   manager.loadPersisted();
+  // finished runs: is the base branch ahead of them, would they conflict? (cards show it)
+  void manager.refreshBaseStatus();
   await runTui(manager, false);
   return -1;
 }
