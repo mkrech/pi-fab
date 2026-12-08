@@ -178,6 +178,47 @@ describe("starting a ticket", () => {
   });
 });
 
+describe("starting a ticket twice", () => {
+  it("createRun refuses a second run for a ticket while the first one is still being started", async () => {
+    const repo = tempRepo({ ".scratch/calc/issues/01-add.md": TICKET });
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const manager = new RunManager({
+      repo,
+      executors: () => ({ openSession: () => new Promise(() => {}), runCommand: runShell }),
+      // the model check takes a while, as with a real provider
+      checkModel: () => gate,
+    });
+    const info = manager.listWorkflows().find((w) => w.name === TICKET_WORKFLOW)!;
+    const inputs = { task: "01: Add", ticket: ".scratch/calc/issues/01-add.md" };
+    const first = manager.createRun(info.path, "01: Add", inputs);
+    await assert.rejects(manager.createRun(info.path, "01: Add", inputs), /already being started/);
+    release();
+    await first;
+    await assert.rejects(manager.createRun(info.path, "01: Add", inputs), /already has run \w+/);
+    assert.equal(manager.list().length, 1);
+    assert.equal(git(repo, "worktree", "list").split("\n").length, 2, "one run worktree");
+    await manager.shutdown();
+  });
+
+  it("the new-run dialog ignores a second ⏎ while the run is being started, and accepts input again after a failure", () => {
+    const manager = new RunManager({ repo: tempRepo({ "README.md": "x" }) });
+    let submits = 0;
+    const dialog = new NewRunDialog(manager.listWorkflows(), () => submits++, () => {}, { workflow: TICKET_WORKFLOW, inputs: { task: "01: Add", ticket: "t.md" } });
+    dialog.handleInput("\r");
+    dialog.handleInput("\r");
+    dialog.handleInput("\x13");
+    assert.equal(submits, 1);
+    assert.equal(dialog.isStarting, true);
+    assert.match(strip(dialog.render(120)), /Starting … \(checking the workflow's models/);
+    dialog.setError("Model not reachable, run not started. kiro/x: 403 Forbidden");
+    assert.equal(dialog.isStarting, false);
+    assert.match(strip(dialog.render(120)), /403 Forbidden/);
+    dialog.handleInput("\r");
+    assert.equal(submits, 2, "after a failure ⏎ starts again");
+  });
+});
+
 describe("a ticket run end to end (real git, fake pi)", () => {
   it("implements, checks, reviews, resolves the ticket in its branch, and the merge frees the next ticket", async () => {
     const repo = tempRepo({

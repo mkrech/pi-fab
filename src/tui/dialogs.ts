@@ -201,6 +201,8 @@ export class NewRunDialog implements Dialog {
   private readonly task = new Input({ prompt: "" });
   private extraInputs = new Map<string, Input>();
   private error: string | undefined;
+  /** Submitted, the run is being started (model check, worktree): further keys except esc are ignored */
+  private starting = false;
   /** Values to fill in for inputs of whichever workflow is chosen (e.g. the ticket of a backlog card) */
   private readonly preset: Record<string, string>;
 
@@ -277,11 +279,20 @@ export class NewRunDialog implements Dialog {
       }
       inputs[name] = v;
     }
+    // starting takes a few seconds (model check, worktree): a second ⏎ must not start a second run
+    this.starting = true;
+    this.error = undefined;
     this.onSubmit({ workflowPath: info.path, title, inputs });
   }
 
+  /** The start failed: show why, and accept input again */
   setError(message: string): void {
+    this.starting = false;
     this.error = message;
+  }
+
+  get isStarting(): boolean {
+    return this.starting;
   }
 
   handleInput(data: string): void {
@@ -289,6 +300,7 @@ export class NewRunDialog implements Dialog {
       this.onClose();
       return;
     }
+    if (this.starting) return;
     if (matchesKey(data, "tab") || matchesKey(data, "down")) {
       this.field = (this.field + 1) % this.fieldCount;
       return;
@@ -361,7 +373,8 @@ export class NewRunDialog implements Dialog {
     }
     if (this.error) lines.push("", c.red(this.error));
     lines.push("");
-    lines.push(c.gray("←→ select workflow · tab/↑↓ field · ⏎ next/start · esc cancel"));
+    if (this.starting) lines.push(c.orange("Starting … (checking the workflow's models, creating the worktree)"));
+    lines.push(c.gray(this.starting ? "esc close (the run still starts)" : "←→ select workflow · tab/↑↓ field · ⏎ next/start · esc cancel"));
     return box(lines.map((l) => ` ${l}`), w, { border: c.lightBlue, title: c.white("New run") });
   }
 }

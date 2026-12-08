@@ -101,6 +101,8 @@ export class RunManager {
   private readonly runs = new Map<string, ManagedRun>();
   /** Time of the last successful check per model (modelKey) */
   private readonly modelsChecked = new Map<string, number>();
+  /** Tickets whose run is being created right now (createRun awaits the model check) */
+  private readonly startingTickets = new Set<string>();
   private readonly listeners = new Set<() => void>();
   private readonly persistTimers = new Map<string, NodeJS.Timeout>();
   private notifyScheduled = false;
@@ -309,6 +311,23 @@ export class RunManager {
   // ---------------------------------------------------------------- Creating and controlling runs
 
   async createRun(workflowPath: string, title: string, inputs: Record<string, string>): Promise<RunState> {
+    // one run per ticket: s refuses a second one, and this catches a second start of the same
+    // ticket while the first is still being created (model check, worktree)
+    const ticket = inputs.ticket;
+    if (ticket) {
+      const other = this.list().find((r) => !r.merged && r.inputs.ticket === ticket);
+      if (other) throw new Error(`Ticket ${ticket} already has run ${other.id} (${other.status}); discard it with d to start again`);
+      if (this.startingTickets.has(ticket)) throw new Error(`A run for ticket ${ticket} is already being started`);
+      this.startingTickets.add(ticket);
+    }
+    try {
+      return await this.createRunUnchecked(workflowPath, title, inputs);
+    } finally {
+      if (ticket) this.startingTickets.delete(ticket);
+    }
+  }
+
+  private async createRunUnchecked(workflowPath: string, title: string, inputs: Record<string, string>): Promise<RunState> {
     const load = loadRunWorkflow(workflowPath, this.deliveryPath(), this.updatePath());
     if (!load.workflow || load.diagnostics.some((d) => d.level === "error")) {
       throw new Error(`Invalid workflow: ${load.diagnostics.filter((d) => d.level === "error").map((d) => d.message).join("; ")}`);
