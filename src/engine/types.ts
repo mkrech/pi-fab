@@ -44,6 +44,8 @@ export interface PendingQuestion {
   message?: string;
   /** Output of the previous stage that helps with the decision */
   details?: string;
+  /** What details is: an agent's response (Markdown) or a command's output (plain text) */
+  detailsFormat?: "markdown" | "text";
   options: QuestionOption[];
   freeform: boolean;
   method?: UiRequest["method"];

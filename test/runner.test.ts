@@ -158,6 +158,8 @@ describe("WorkflowRunner", () => {
     assert.equal(state.pending?.title, "Accept plan?");
     assert.deepEqual(state.pending?.options.map((o) => o.key), ["A", "R"]);
     assert.match(state.pending?.details ?? "", /Middleware/);
+    // the plan is an agent's response, so the board shows it as Markdown
+    assert.equal(state.pending?.detailsFormat, "markdown");
     runner.answer(state.pending!.id, { value: "[A] Accept", text: "Please use Redis" });
 
     const final = await done;

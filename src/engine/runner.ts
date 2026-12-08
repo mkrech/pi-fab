@@ -930,8 +930,14 @@ export class WorkflowRunner {
     const lastLlm = [...this.state.history].reverse().find((s) => s !== stage && (s.type === "agent" || s.type === "prompt"));
     const lastCmd = [...this.state.history].reverse().find((s) => s !== stage && s.type !== "human");
     let details: string | undefined;
-    if (lastCmd?.type === "command") details = String(this.state.context["command.output"] ?? "");
-    else if (lastLlm) details = String(this.state.context[`response.${lastLlm.nodeId}`] ?? "");
+    let detailsFormat: PendingQuestion["detailsFormat"];
+    if (lastCmd?.type === "command") {
+      details = String(this.state.context["command.output"] ?? "");
+      detailsFormat = "text";
+    } else if (lastLlm) {
+      details = String(this.state.context[`response.${lastLlm.nodeId}`] ?? "");
+      detailsFormat = "markdown";
+    }
 
     const question: PendingQuestion = {
       id: randomUUID(),
@@ -941,7 +947,7 @@ export class WorkflowRunner {
       options: gate.options.map((o) => ({ ...(o.key ? { key: o.key } : {}), text: o.text, value: o.label })),
       freeform: gate.freeformTo !== undefined,
       createdAt: Date.now(),
-      ...(details ? { details } : {}),
+      ...(details ? { details, ...(detailsFormat ? { detailsFormat } : {}) } : {}),
     };
 
     const timeoutMs = parseDuration(str(node.attrs, "timeout"));

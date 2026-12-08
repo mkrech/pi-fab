@@ -6,6 +6,7 @@ import { remainingOf } from "../engine/runner.ts";
 import { deliveryStateBlocker, prUrlOf } from "../engine/state.ts";
 import { COLUMN_COLOR, diffText, elapsed, spinner, statusLine } from "./cards.ts";
 import { box, c, fit, formatDuration, formatRunCost, formatTokens, sanitize, spread, wrapText } from "./draw.ts";
+import { renderMarkdown } from "./markdown.ts";
 import { SCROLL_HINT } from "./scroll.ts";
 
 export interface DetailModel {
@@ -66,11 +67,14 @@ function stageDetails(run: RunState, stage: StageRecord | undefined, width: numb
   const isLast = run.history.at(-1) === stage;
   let body: string | undefined;
   let heading = "";
+  /** Agent and prompt responses are Markdown; command output and gate answers are not */
+  let markdown = false;
   if (stage.type === "agent" || stage.type === "prompt") {
     const text = run.context[`response.${stage.nodeId}`];
     if (typeof text === "string") {
       body = text;
       heading = "Last response";
+      markdown = true;
     }
   } else if (stage.type === "command") {
     const later = run.history.slice(run.history.indexOf(stage) + 1).some((s) => s.type === "command");
@@ -93,7 +97,7 @@ function stageDetails(run: RunState, stage: StageRecord | undefined, width: numb
   }
   if (body !== undefined) {
     lines.push("", c.gray(heading));
-    let wrapped = wrapText(sanitize(body), width);
+    let wrapped = markdown ? renderMarkdown(body, width) : wrapText(sanitize(body), width);
     if (stage.type === "command") wrapped = wrapped.slice(-200);
     lines.push(...wrapped);
   }

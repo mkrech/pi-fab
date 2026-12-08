@@ -5,6 +5,7 @@ import type { WorkflowInfo } from "../board/manager.ts";
 import type { PendingQuestion, QuestionAnswer, RunState } from "../engine/types.ts";
 import { outgoing, startNode } from "../workflow/model.ts";
 import { box, c, fit, sanitize, wrapText } from "./draw.ts";
+import { renderMarkdown } from "./markdown.ts";
 import { SCROLL_HINT, scrollKey, scrollLines } from "./scroll.ts";
 
 export interface Dialog {
@@ -127,7 +128,8 @@ export class QuestionDialog implements Dialog {
     if (q.message) lines.push(...wrapText(q.message, inner));
 
     if (q.details && !(q.kind === "extension" && q.method === "editor")) {
-      const detailLines = wrapText(sanitize(q.details.trim()), inner - 2);
+      // an agent's response is Markdown (plans); command output and extension content stay plain
+      const detailLines = q.detailsFormat === "markdown" ? renderMarkdown(q.details, inner - 2) : wrapText(sanitize(q.details.trim()), inner - 2);
       // as much of the window as the rest of the dialog leaves: plans are long
       const maxDetail = Math.max(3, Math.min(40, height - 16 - this.choices.length));
       this.detailPage = maxDetail;
