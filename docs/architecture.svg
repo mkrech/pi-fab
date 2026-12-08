@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 900" font-family="Helvetica, Arial, sans-serif" font-size="13">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 640" font-family="Helvetica, Arial, sans-serif" font-size="13">
   <title>pi-board – Architecture</title>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -8,198 +8,110 @@
       .box{rx:8;ry:8;stroke-width:1.5}
       .t{font-weight:bold;font-size:14px}
       .s{fill:#444;font-size:12px}
-      .l{fill:#555;font-size:11px}
+      .l{fill:#666;font-size:11px}
       .ln{stroke:#555;stroke-width:1.4;fill:none;marker-end:url(#a)}
       .dl{stroke:#555;stroke-width:1.4;fill:none;stroke-dasharray:5 4;marker-end:url(#a)}
     </style>
   </defs>
 
-  <rect width="1180" height="900" fill="#fbfbfa"/>
-  <text x="30" y="36" font-size="20" font-weight="bold">pi-board – Architecture</text>
-  <text x="30" y="56" class="s">aligned with the imports in bin/ and src/ · December 2026</text>
+  <rect width="1100" height="640" fill="#fbfbfa"/>
+  <text x="30" y="32" font-size="20" font-weight="bold">pi-board – Architecture</text>
+  <text x="30" y="52" class="s">one board process per repo · December 2026</text>
 
-  <!-- Row 1: entry point and UI -->
-  <rect x="30" y="80" width="180" height="80" class="box" fill="#fff4d6" stroke="#c9a227"/>
-  <text x="120" y="112" text-anchor="middle" class="t">Developer</text>
-  <text x="120" y="132" text-anchor="middle" class="s">Terminal / herdr pane</text>
+  <!-- Column 1: people and clients -->
+  <rect x="30" y="90" width="190" height="70" class="box" fill="#fff4d6" stroke="#c9a227"/>
+  <text x="125" y="120" text-anchor="middle" class="t">Developer</text>
+  <text x="125" y="140" text-anchor="middle" class="s">terminal / Herdr pane</text>
 
-  <rect x="250" y="80" width="200" height="80" class="box" fill="#eee" stroke="#888"/>
-  <text x="265" y="102" class="t">bin/pi-board.ts</text>
-  <text x="265" y="122" class="s">Open board · --demo</text>
-  <text x="265" y="140" class="s">init · check &lt;file&gt;</text>
-  <text x="265" y="156" class="l">lock.ts · check-template.ts</text>
+  <rect x="30" y="250" width="190" height="90" class="box" fill="#fff4d6" stroke="#c9a227"/>
+  <text x="125" y="276" text-anchor="middle" class="t">pi session</text>
+  <text x="125" y="296" text-anchor="middle" class="s">extension/pi-board.ts</text>
+  <text x="125" y="314" text-anchor="middle" class="l">board_status · board_answer</text>
+  <text x="125" y="329" text-anchor="middle" class="l">board_start_ticket · /board</text>
 
-  <rect x="490" y="80" width="360" height="80" class="box" fill="#e6f0ff" stroke="#4a78c2"/>
-  <text x="505" y="102" class="t">TUI · src/tui/  (on @earendil-works/pi-tui)</text>
-  <text x="505" y="122" class="s">app · board-view · cards · detail-view</text>
-  <text x="505" y="140" class="s">watch-view (steer / follow-up) · dialogs · draw</text>
-  <text x="505" y="156" class="l">Columns via board/columns.ts</text>
+  <!-- Column 2: the board process -->
+  <rect x="270" y="72" width="430" height="418" class="box" fill="#f1f1ef" stroke="#aaa"/>
+  <text x="290" y="94" class="t">pi-board process</text>
+  <text x="290" y="112" class="l">bin/pi-board.ts · lock .board/lock</text>
 
-  <path d="M210,120 L248,120" class="ln"/>
-  <path d="M450,120 L488,120" class="ln"/>
+  <rect x="290" y="125" width="180" height="60" class="box" fill="#e6f0ff" stroke="#4a7bd0"/>
+  <text x="380" y="150" text-anchor="middle" class="t">TUI</text>
+  <text x="380" y="169" text-anchor="middle" class="s">src/tui · pi-tui</text>
 
-  <!-- RunManager -->
-  <rect x="250" y="210" width="600" height="95" class="box" fill="#e8f6ec" stroke="#3c9a5f"/>
-  <text x="265" y="232" class="t">RunManager · src/board/manager.ts</text>
-  <text x="265" y="253" class="s">createRun / resume: load workflow, create worktree, start runner</text>
-  <text x="265" y="271" class="s">merge / discard / diff / cancel / steer / answer / setBudget</text>
-  <text x="265" y="289" class="s">persists state, collects live logs, chooses executors (real or demo)</text>
-  <path d="M670,160 L670,208" class="ln"/>
-  <text x="676" y="190" class="l">Actions / state</text>
-  <path d="M350,160 L350,208" class="ln"/>
-  <text x="356" y="190" class="l">creates</text>
+  <rect x="500" y="125" width="180" height="60" class="box" fill="#e6f0ff" stroke="#4a7bd0"/>
+  <text x="590" y="150" text-anchor="middle" class="t">Control socket</text>
+  <text x="590" y="169" text-anchor="middle" class="s">src/control · Unix socket</text>
 
-  <!-- Workflow layer -->
-  <rect x="30" y="350" width="200" height="270" class="box" fill="#f3e9fb" stroke="#8a5cc2"/>
-  <text x="45" y="373" class="t">Workflow layer</text>
-  <text x="45" y="395" class="s" font-weight="bold">Loading</text>
-  <text x="55" y="413" class="s">load.ts (@file)</text>
-  <text x="55" y="431" class="s">dot/parse.ts · model</text>
-  <text x="55" y="449" class="s">validate</text>
-  <text x="45" y="475" class="s" font-weight="bold">At runtime</text>
-  <text x="55" y="493" class="s">select · condition</text>
-  <text x="55" y="511" class="s">human · routing</text>
-  <text x="55" y="529" class="s">stylesheet · template</text>
-  <text x="55" y="547" class="s">pi-resources</text>
-  <text x="45" y="575" class="l">used by RunManager, TUI,</text>
-  <text x="45" y="590" class="l">bin (loading) and runner (runtime)</text>
+  <rect x="290" y="225" width="390" height="80" class="box" fill="#e8f6ec" stroke="#3c9a5f"/>
+  <text x="485" y="250" text-anchor="middle" class="t">RunManager · Backlog</text>
+  <text x="485" y="270" text-anchor="middle" class="s">src/board · runs, worktrees, merge, update, model check</text>
+  <text x="485" y="288" text-anchor="middle" class="s">tickets from .scratch/*/issues</text>
 
-  <rect x="30" y="635" width="200" height="88" class="box" fill="#f3e9fb" stroke="#8a5cc2" stroke-dasharray="6 3"/>
-  <text x="45" y="656" class="t">examples/workflows/</text>
-  <text x="45" y="675" class="s">*.fabro · prompts/ · scripts/</text>
-  <text x="45" y="692" class="s">Fallback “(example)”</text>
-  <text x="45" y="709" class="l">init copies them into the repo</text>
-  <path d="M130,633 L130,622" class="ln"/>
-  <path d="M250,260 C200,260 160,300 150,348" class="ln"/>
-  <text x="128" y="300" class="l">loadWorkflowFile</text>
+  <rect x="290" y="340" width="185" height="130" class="box" fill="#e8f6ec" stroke="#3c9a5f"/>
+  <text x="382" y="366" text-anchor="middle" class="t">WorkflowRunner</text>
+  <text x="382" y="386" text-anchor="middle" class="s">src/engine</text>
+  <text x="382" y="406" text-anchor="middle" class="l">node by node, edges,</text>
+  <text x="382" y="421" text-anchor="middle" class="l">gates, retries, threads,</text>
+  <text x="382" y="436" text-anchor="middle" class="l">delivery and update</text>
+  <text x="382" y="456" text-anchor="middle" class="l">knows only Executors</text>
 
-  <!-- Runner -->
-  <rect x="290" y="350" width="330" height="125" class="box" fill="#e8f6ec" stroke="#3c9a5f"/>
-  <text x="305" y="373" class="t">WorkflowRunner · src/engine/</text>
-  <text x="305" y="395" class="s">runner.ts – node by node, edge selection,</text>
-  <text x="305" y="413" class="s">visits, retries, budget, versions, gates</text>
-  <text x="305" y="431" class="s">preamble.ts – context for agents</text>
-  <text x="305" y="449" class="s">state.ts / types.ts – run state</text>
-  <text x="305" y="466" class="l">knows no src/exec/, only the interface</text>
-  <path d="M440,305 L440,348" class="ln"/>
-  <text x="446" y="330" class="l">new WorkflowRunner(workflow, state, executors)</text>
-  <path d="M288,500 C260,500 250,500 232,500" class="ln"/>
-  <path d="M300,475 L300,500 L288,500" stroke="#555" stroke-width="1.4" fill="none"/>
-  <text x="240" y="516" class="l">runtime</text>
+  <rect x="495" y="340" width="185" height="130" class="box" fill="#f3e9fb" stroke="#8a5cc2"/>
+  <text x="587" y="366" text-anchor="middle" class="t">Executors</text>
+  <text x="587" y="386" text-anchor="middle" class="s">src/exec</text>
+  <text x="587" y="406" text-anchor="middle" class="l">pi over RPC</text>
+  <text x="587" y="421" text-anchor="middle" class="l">shell in the worktree</text>
+  <text x="587" y="436" text-anchor="middle" class="l">git: checkpoints, merge</text>
+  <text x="587" y="456" text-anchor="middle" class="l">or simulated (--demo)</text>
 
-  <!-- Executors interface -->
-  <rect x="660" y="350" width="190" height="125" class="box" fill="#fff" stroke="#3c9a5f" stroke-dasharray="6 3"/>
-  <text x="675" y="373" class="t">Executors</text>
-  <text x="675" y="390" class="l">Interface in engine/types.ts</text>
-  <text x="675" y="411" class="s">openSession()</text>
-  <text x="675" y="429" class="s">runCommand()</text>
-  <text x="675" y="447" class="s">checkpoint() · tag()</text>
-  <text x="675" y="465" class="s">head()</text>
-  <path d="M620,410 L658,410" class="ln"/>
+  <!-- Column 3: outside the process -->
+  <rect x="760" y="90" width="310" height="110" class="box" fill="#fff" stroke="#888"/>
+  <text x="780" y="116" class="t">Workflows</text>
+  <text x="780" y="136" class="s">.board/workflows/*.fabro (repo)</text>
+  <text x="780" y="154" class="s">examples/workflows (bundled)</text>
+  <text x="780" y="172" class="s">lib/deliver-pr.fabro · lib/update.fabro</text>
+  <text x="780" y="189" class="l">src/workflow: parse, validate, templates</text>
 
-  <!-- Implementations -->
-  <rect x="560" y="520" width="290" height="80" class="box" fill="#e8f6ec" stroke="#3c9a5f"/>
-  <text x="575" y="542" class="t">createLocalExecutors · exec/local.ts</text>
-  <text x="575" y="562" class="s">openSession → PiSession (pi-rpc)</text>
-  <text x="575" y="580" class="s">runCommand → runShell · git → git.ts</text>
-  <text x="575" y="595" class="l">Shell in the worktree · env PI_BOARD_*</text>
+  <rect x="760" y="240" width="310" height="110" class="box" fill="#fff" stroke="#888"/>
+  <text x="780" y="266" class="t">Target repo</text>
+  <text x="780" y="286" class="s">main checkout · ../repo-run-&lt;id&gt; worktrees</text>
+  <text x="780" y="304" class="s">.board/: check.sh, runs, sessions</text>
+  <text x="780" y="322" class="s">.scratch/&lt;feature&gt;/issues/*.md (tickets)</text>
+  <text x="780" y="339" class="l">state and sessions are not committed</text>
 
-  <rect x="290" y="540" width="230" height="70" class="box" fill="#fff" stroke="#3c9a5f" stroke-dasharray="6 3"/>
-  <text x="305" y="562" class="t">src/demo.ts</text>
-  <text x="305" y="582" class="s">simulated sessions + commands</text>
-  <text x="305" y="600" class="s">no pi, no tokens (--demo)</text>
+  <rect x="760" y="390" width="145" height="80" class="box" fill="#fde8e4" stroke="#c0533f"/>
+  <text x="832" y="418" text-anchor="middle" class="t">pi</text>
+  <text x="832" y="437" text-anchor="middle" class="s">pi --mode rpc</text>
+  <text x="832" y="454" text-anchor="middle" class="l">tools, skills, MCP</text>
 
-  <path d="M755,518 L755,477" class="ln"/>
-  <text x="762" y="502" class="l">implements</text>
-  <path d="M480,540 C520,500 640,500 680,477" class="dl"/>
-  <text x="530" y="510" class="l">or</text>
+  <rect x="925" y="390" width="145" height="80" class="box" fill="#fde8e4" stroke="#c0533f"/>
+  <text x="997" y="418" text-anchor="middle" class="t">LLM provider</text>
+  <text x="997" y="437" text-anchor="middle" class="s">Kiro, Copilot, …</text>
+  <text x="997" y="454" text-anchor="middle" class="l">checked at start</text>
 
-  <!-- pi-rpc / git -->
-  <rect x="560" y="640" width="130" height="80" class="box" fill="#fff" stroke="#3c9a5f"/>
-  <text x="575" y="662" class="t">pi-rpc.ts</text>
-  <text x="575" y="682" class="s">PiRpcProcess</text>
-  <text x="575" y="700" class="s">pi --mode rpc</text>
-  <text x="575" y="715" class="l">stdio, one per session</text>
-
-  <rect x="720" y="640" width="130" height="80" class="box" fill="#fff" stroke="#3c9a5f"/>
-  <text x="735" y="662" class="t">git.ts</text>
-  <text x="735" y="682" class="s">Worktrees, Tags</text>
-  <text x="735" y="700" class="s">mergeRun --no-ff</text>
-  <text x="735" y="715" class="l">+ conflict check</text>
-
-  <path d="M625,600 L625,638" class="ln"/>
-  <path d="M785,600 L785,638" class="ln"/>
-  <path d="M850,280 C900,330 900,600 852,670" class="ln"/>
-  <text x="856" y="470" class="l">Worktree,</text>
-  <text x="856" y="484" class="l">merge,</text>
-  <text x="856" y="498" class="l">discard</text>
-
-  <!-- pi + LLM -->
-  <rect x="290" y="740" width="230" height="85" class="box" fill="#fde8e4" stroke="#c2553c"/>
-  <text x="305" y="762" class="t">pi coding agent</text>
-  <text x="305" y="782" class="s">Tools, Skills, MCP, Extensions</text>
-  <text x="305" y="798" class="l">e.g. pi-subagents, pi-provider-kiro</text>
-  <text x="305" y="812" class="l">works in the worktree</text>
-  <path d="M600,720 C600,760 560,777 522,777" class="ln"/>
-
-  <rect x="30" y="740" width="210" height="85" class="box" fill="#fde8e4" stroke="#c2553c"/>
-  <text x="45" y="762" class="t">LLM provider</text>
-  <text x="45" y="782" class="s">kiro · copilot · models.json</text>
-  <text x="45" y="798" class="s">node › stylesheet ›</text>
-  <text x="45" y="812" class="s">settings.json (default)</text>
-  <path d="M288,777 L242,777" class="ln"/>
-
-  <!-- Target repo -->
-  <rect x="930" y="80" width="225" height="740" class="box" fill="#f1f1ef" stroke="#888"/>
-  <text x="945" y="104" class="t">Target repo (local)</text>
-
-  <rect x="945" y="115" width="195" height="92" class="box" fill="#fff" stroke="#aaa"/>
-  <text x="957" y="134" class="s" font-weight="bold">committed</text>
-  <text x="957" y="152" class="s">.board/workflows/</text>
-  <text x="957" y="168" class="s">.board/{check,build,lint}.sh</text>
-  <text x="957" y="184" class="s">.scratch/&lt;feature&gt;/</text>
-  <text x="967" y="200" class="l">spec.md · plan.md</text>
-
-  <rect x="945" y="215" width="195" height="80" class="box" fill="#fff" stroke="#aaa"/>
-  <text x="957" y="235" class="s" font-weight="bold">.board/runs/&lt;id&gt;.json</text>
-  <text x="957" y="253" class="s">.board/sessions/&lt;id&gt;/</text>
-  <text x="957" y="271" class="s">.board/lock</text>
-  <text x="957" y="287" class="l">via .git/info/exclude</text>
-
-  <rect x="945" y="320" width="195" height="70" class="box" fill="#fff" stroke="#aaa"/>
-  <text x="957" y="340" class="s" font-weight="bold">Main checkout</text>
-  <text x="957" y="358" class="s">Merge target branch</text>
-
-  <rect x="945" y="420" width="195" height="130" class="box" fill="#fff" stroke="#aaa"/>
-  <text x="957" y="440" class="s" font-weight="bold">Worktrees</text>
-  <text x="957" y="458" class="s">../&lt;repo&gt;-run-&lt;id&gt;/</text>
-  <text x="957" y="476" class="s">Branch run/&lt;id&gt;</text>
-  <rect x="957" y="488" width="171" height="20" rx="4" fill="#eef" stroke="#99b"/>
-  <text x="965" y="502" class="l">run #b061f6</text>
-  <rect x="957" y="514" width="171" height="20" rx="4" fill="#eef" stroke="#99b"/>
-  <text x="965" y="528" class="l">run #43bafa …</text>
-
-  <rect x="945" y="730" width="195" height="75" class="box" fill="#fff" stroke="#aaa" stroke-dasharray="5 4"/>
-  <text x="957" y="750" class="s" font-weight="bold">git remote (origin)</text>
-  <text x="957" y="768" class="s">only forge scripts (forge-pr)</text>
-  <text x="957" y="786" class="s">push after the Push gate</text>
-  <path d="M1042,550 L1042,728" class="dl"/>
-
-  <path d="M850,240 L943,240" class="ln"/>
-  <text x="862" y="232" class="l">state</text>
-  <path d="M850,225 C890,200 900,170 943,165" class="ln"/>
-  <text x="868" y="190" class="l">reads</text>
-  <path d="M852,690 C910,690 910,520 943,500" class="ln"/>
-  <path d="M852,700 C920,700 920,370 943,360" class="ln"/>
-  <path d="M520,805 C640,840 900,840 905,700 C908,600 915,560 943,545" class="ln"/>
-  <text x="690" y="812" class="l">reads/writes in the worktree</text>
+  <!-- Arrows -->
+  <path d="M220,125 L290,150" class="ln"/>
+  <text x="252" y="156" class="l">keys</text>
+  <path d="M220,280 L245,280 L245,62 L590,62 L590,125" class="dl"/>
+  <text x="240" y="240" class="l" text-anchor="middle" transform="rotate(-90 240 240)">JSON lines</text>
+  <path d="M380,185 L380,225" class="ln"/>
+  <path d="M590,185 L590,225" class="ln"/>
+  <path d="M382,305 L382,340" class="ln"/>
+  <text x="390" y="327" class="l">starts</text>
+  <path d="M475,405 L495,405" class="ln"/>
+  <path d="M680,270 L760,295" class="ln"/>
+  <text x="706" y="304" class="l">worktrees,</text>
+  <text x="706" y="318" class="l">merge</text>
+  <path d="M680,240 L760,165" class="ln"/>
+  <text x="726" y="215" class="l">loads</text>
+  <path d="M680,420 L760,430" class="ln"/>
+  <path d="M905,430 L925,430" class="ln"/>
+  <path d="M832,390 L870,350" class="dl"/>
+  <text x="850" y="380" class="l">works in</text>
 
   <!-- Legend -->
-  <rect x="30" y="845" width="1125" height="38" class="box" fill="#fff" stroke="#ccc"/>
-  <text x="45" y="869" class="t" font-size="13">Legend</text>
-  <rect x="120" y="857" width="14" height="14" fill="#e6f0ff" stroke="#4a78c2"/><text x="140" y="869" class="s">UI</text>
-  <rect x="230" y="857" width="14" height="14" fill="#e8f6ec" stroke="#3c9a5f"/><text x="250" y="869" class="s">Core</text>
-  <rect x="310" y="857" width="14" height="14" fill="#f3e9fb" stroke="#8a5cc2"/><text x="330" y="869" class="s">Workflow</text>
-  <rect x="410" y="857" width="14" height="14" fill="#fde8e4" stroke="#c2553c"/><text x="430" y="869" class="s">External</text>
-  <line x1="500" y1="864" x2="540" y2="864" stroke="#555" stroke-dasharray="5 4"/><text x="548" y="869" class="s">alternative / interface</text>
+  <text x="30" y="530" class="t">How it fits together</text>
+  <text x="30" y="552" class="s">The TUI and the control socket both act on one RunManager, so a key on the board and a tool call in pi do the same thing.</text>
+  <text x="30" y="571" class="s">The runner executes a workflow graph against the Executors interface; the RunManager passes real ones (pi, shell, git) or the demo's.</text>
+  <text x="30" y="590" class="s">Every run gets its own git worktree and branch; merging, the update with the base and the delivery as PR/MR happen there.</text>
+  <text x="30" y="609" class="s">Tickets and workflows are files in the repo; runs see only what is committed.</text>
 </svg>

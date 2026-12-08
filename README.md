@@ -398,7 +398,7 @@ pi-board excludes the local entries (`runs/`, `sessions/`, `lock`, `lock.takeove
 
 ![pi-board architecture](docs/architecture.svg)
 
-The RunManager loads the workflow, creates the worktree and starts a `WorkflowRunner` per run. Not in the diagram yet: the backlog (`src/board/backlog.ts`, read by the TUI and the control socket) and the control socket (`src/control/`) with the pi extension (`extension/`) as its client. The runner does not know `src/exec/`. It works only against the `Executors` interface from `engine/types.ts`, which the RunManager passes in: normally `createLocalExecutors` (pi over RPC, shell, git), in demo mode simulated executors from `src/demo.ts`.
+The RunManager loads the workflow, creates the worktree and starts a `WorkflowRunner` per run. The TUI and the control socket (`src/control/`, client: the pi extension in `extension/`) both act on the same RunManager, which also reads the backlog (`src/board/backlog.ts`). The runner does not know `src/exec/`. It works only against the `Executors` interface from `engine/types.ts`, which the RunManager passes in: normally `createLocalExecutors` (pi over RPC, shell, git), in demo mode simulated executors from `src/demo.ts`.
 
 ## Development
 
