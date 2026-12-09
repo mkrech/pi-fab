@@ -201,6 +201,26 @@ export interface StartTicketParams {
   ticket: string;
 }
 
+/** A new backlog ticket, as n on the board writes it */
+export interface CreateTicketParams {
+  title: string;
+  /** Feature folder under .scratch; default: the most recently changed one, else "backlog" */
+  feature?: string;
+  /** "What to build"; the title when missing */
+  what?: string;
+  /** Acceptance criteria, one per entry */
+  criteria?: string[];
+  /** Numbers of the tickets of the same feature it depends on */
+  blockedBy?: string[];
+}
+
+export interface CreateTicketResult {
+  ticket: TicketSummary;
+  /** Committed in the main checkout; otherwise why not */
+  committed: boolean;
+  notCommittedReason?: string;
+}
+
 export interface AnswerParams {
   run: string;
   /** Option: shortcut key ("A"), text ("Accept") or full label ("[A] Accept"), case-insensitive */
@@ -217,7 +237,8 @@ export type Request =
   | { id: number; method: "subscribe"; params?: undefined }
   | { id: number; method: "answer"; params: AnswerParams }
   | { id: number; method: "backlog"; params?: { ticket?: string } }
-  | { id: number; method: "start_ticket"; params: StartTicketParams };
+  | { id: number; method: "start_ticket"; params: StartTicketParams }
+  | { id: number; method: "create_ticket"; params: CreateTicketParams };
 
 export type Response = { id: number; result: unknown } | { id: number; error: { message: string } };
 
