@@ -152,7 +152,7 @@ else
         pipeline=$(printf '%s' "$json" | field id)
         echo "Pipeline $pipeline: $status"
         jobs=$(glab api "projects/:id/pipelines/$pipeline/jobs" --method GET -f "scope[]=failed" 2>/dev/null)
-        for job in $(printf '%s' "$jobs" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const j of JSON.parse(s||"[]"))console.log(j.id)})'); do
+        for job in $(printf '%s' "$jobs" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const j of JSON.parse(s||"[]"))console.log(String(j.id))})'); do
           echo "--- job $job (tail) ---"
           glab api "projects/:id/jobs/$job/trace" 2>&1 | tail -n 100
         done
