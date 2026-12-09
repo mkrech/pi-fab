@@ -1,16 +1,40 @@
 {
   "name": "pi-fab",
-  "version": "0.1.0",
-  "description": "Kanban TUI that runs Fabro workflows (DOT) with the pi coding agent",
+  "version": "0.1.2",
+  "description": "Terminal Kanban board that runs your tickets through pi coding-agent workflows: worktrees, human gates, PRs",
   "keywords": [
-    "pi-package"
+    "pi-package",
+    "pi",
+    "pi-extension",
+    "coding-agent",
+    "kanban",
+    "tui",
+    "workflow",
+    "agents"
   ],
-  "type": "module",
-  "private": true,
-  "license": "MIT",
-  "bin": {
-    "pi-fab": "./bin/pi-fab.ts"
+  "homepage": "https://github.com/mkrech/pi-fab#readme",
+  "bugs": {
+    "url": "https://github.com/mkrech/pi-fab/issues"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mkrech/pi-fab.git"
+  },
+  "license": "MIT",
+  "author": "Michael Krech",
+  "type": "module",
+  "bin": {
+    "pi-fab": "./bin/pi-fab.js"
+  },
+  "files": [
+    "bin/",
+    "dist/",
+    "src/",
+    "extension/",
+    "examples/",
+    "README.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">=22.18"
   },
@@ -19,7 +43,10 @@
     "demo": "node bin/pi-fab.ts --demo",
     "check": "node bin/pi-fab.ts check",
     "test": "node --test test/*.test.ts",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm test"
   },
   "pi": {
     "extensions": [
@@ -27,7 +54,8 @@
     ]
   },
   "peerDependencies": {
-    "@earendil-works/pi-tui": "*"
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.6.0",

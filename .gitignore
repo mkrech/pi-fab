@@ -15,3 +15,6 @@ node_modules/
 
 # Internal planning (not published)
 docs/todo.md
+
+# build output (npm run build)
+dist/

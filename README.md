@@ -1,6 +1,8 @@
 # pi-fab
 
-A Kanban board in the terminal that runs workflows in the style of [Fabro](https://docs.fabro.sh) with the pi coding agent. You describe the flow as a DOT graph. pi-fab creates a git worktree per run and starts pi processes over RPC for the LLM stages. Runs appear as cards in the Working, Pending, Verify and Merge columns; a Backlog column on the left shows the repo's tickets, which start a run with one key. Fabro calls its model a *dark software factory* – humans define specs, gates and verification, the factory handles the rest; pi-fab brings this approach to the terminal.
+**Your tickets go in. Reviewed, mergeable code comes out. You go to bed.**
+
+pi-fab is a Kanban board in the terminal that runs your tickets through workflows powered by the pi coding agent. Every run gets its own git worktree and its own pi processes. You watch the cards move from Backlog to Merge, step in where a human decision is needed, and merge the result or open it as a PR. Everything else happens without you.
 
 ```
  ◆ pi-fab  ~/tmp/calc                                                                                                 1 running · 1 waiting · $0.31
@@ -14,19 +16,38 @@ A Kanban board in the terminal that runs workflows in the style of [Fabro](https
 └───────────────────────────┘ └───────────────────────────┘ └───────────────────────────┘                               └───────────────────────────┘
 ```
 
+## What you get
+
+- **A backlog that starts work.** The board reads Markdown tickets from `.scratch/<feature>/issues/`. One key starts a run for a ticket.
+- **Workflows as graphs.** You describe each process as a DOT graph: agent stages, shell checks, branches, loops, sub-workflows and human gates. Every stage can use its own model.
+- **Isolated, parallel runs.** Each run works in its own worktree, so several tickets can be in progress at once without getting in each other's way.
+- **You stay in control.** You can watch any run live, steer it, answer its questions, look at the diff, and merge, discard or cancel it.
+- **From run to PR.** Finished runs are merged with `--no-ff` or delivered as GitHub PRs or GitLab MRs. The board waits for CI and fixes failures.
+- **Built for unattended operation.** Runs have time budgets, can be resumed after a restart and are versioned (`v1`, `v2`, …). Status goes to herdr.
+- **Control from pi.** The pi extension lets you check boards, answer gates and start tickets from inside a pi chat.
+
+pi-fab follows the *dark software factory* model: humans own the specs, the gates and the verification, and the factory handles the steps in between.
+
+### Inspired by Fabro
+
+The workflow format comes from [Fabro](https://docs.fabro.sh), an open-source workflow engine for coding agents. If you know Fabro, most of your workflows will look familiar. pi-fab is an independent project and not affiliated with Fabro. It runs on pi instead of Fabro's own agent and adds the Kanban board, the ticket backlog, and the PR and CI delivery. Where pi-fab intentionally differs from Fabro is listed in [docs/decisions.md](docs/decisions.md).
+
 ## Quick start
 
 You need Node ≥ 22.18, git ≥ 2.38 (for `git merge-tree --write-tree`), and a configured pi (`pi` in PATH; another command with `--pi <command>` or `PI_FAB_PI`).
 
 ```bash
-cd pi-fab
-npm install
-node bin/pi-fab.ts --demo            # simulated runs, no pi, no tokens
-node bin/pi-fab.ts init ~/my-repo    # example workflows to .board/workflows, template .board/check.sh
-node bin/pi-fab.ts ~/my-repo         # open the board for a repo
+npm install -g pi-fab           # the pi-fab command
+pi install npm:pi-fab           # optional: control running boards from pi, see Control from pi
+
+pi-fab --demo                   # simulated runs, no pi, no tokens
+pi-fab init ~/my-repo           # example workflows to .board/workflows, template .board/check.sh
+pi-fab ~/my-repo                # open the board for a repo
 ```
 
-Or let a script set up a repo, new with a project skeleton or existing (only `.board/` is added and committed):
+From a checkout of this repo, `npm install` and then `node bin/pi-fab.ts` instead of `pi-fab` (or `npm link` for the command).
+
+In a checkout, a script can also set up a repo, new with a project skeleton or existing (only `.board/` is added and committed):
 
 ```bash
 scripts/new-repo.sh ~/calc --python --description "Calculator CLI"   # or --node, --plain
@@ -141,7 +162,7 @@ Runs that had already failed or succeeded when pi-fab started are no news. The s
 A running pi-fab can be read and answered from any pi session on the same machine, for example with the board in an upper pane and pi below it. The package includes a pi extension for this:
 
 ```bash
-pi install ./pi-fab          # once, user-wide (or: pi -e ./pi-fab/extension/pi-fab.ts to try it)
+pi install npm:pi-fab        # once, user-wide (from a checkout: pi install ./pi-fab; to try it: pi -e ./pi-fab/extension/pi-fab.ts)
 ```
 
 | In pi | Effect |
@@ -408,6 +429,7 @@ The RunManager loads the workflow, creates the worktree and starts a `WorkflowRu
 ```bash
 npm test                    # node --test: parser, engine, workflows, scripts and merges with real git, backlog, update, control socket, extension, TUI views
 npm run typecheck           # tsc
+npm run build               # tsc into dist/, for the published package (npm pack and npm publish run it)
 node scripts/snapshot.ts    # render the TUI headless with demo data as text
 node scripts/pi-smoke.ts    # verify the real pi RPC connection (few tokens), further pi arguments possible
 node scripts/e2e.ts         # quick workflow with real pi in a throwaway repo
@@ -422,6 +444,7 @@ node scripts/e2e.ts         # quick workflow with real pi in a throwaway repo
 | `src/board/` | RunManager (worktrees, state, logs, base check, model check), column mapping, lock, templates for `check.sh`, backlog (tickets, creating them) |
 | `src/tui/` | board, detail, watch, diff, ticket view, dialogs, Markdown, scroll keys |
 | `src/control/` | control socket: protocol, server (in the board process), client |
+| `bin/pi-fab.js` | the `pi-fab` command: runs `dist/` when installed from npm (Node strips no types under `node_modules`), the sources in a checkout |
 | `extension/` | pi extension: `board_status`, `board_answer`, `board_start_ticket`, `/board`, footer and notifications |
 | `scripts/new-repo.sh` | set up a new or existing repo for pi-fab (see [Quick start](#quick-start)) |
 | `examples/workflows/` | example workflows, `prompts/`, `scripts/` and the building blocks `lib/deliver-pr.fabro` (delivery) and `lib/update.fabro` (update with the base) |
