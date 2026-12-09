@@ -67,7 +67,9 @@ export type ModelCheckState =
   | { state: "failed"; failures: { model: string; error: string }[]; at: number };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const BUNDLED_WORKFLOWS = resolve(HERE, "../../examples/workflows");
+// src/board in a checkout, dist/src/board in the built package: the examples are in the package root
+export const BUNDLED_WORKFLOWS = [resolve(HERE, "../../examples/workflows"), resolve(HERE, "../../../examples/workflows")]
+  .find((dir) => existsSync(dir)) ?? resolve(HERE, "../../examples/workflows");
 
 /** Escape gitignore pattern characters, so a repo name like "app[1]" matches literally */
 export function escapeGitignore(name: string): string {
