@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // pi-fab: Kanban TUI that runs workflows (DOT graphs) with the pi coding agent.
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline/promises";
 import { join, resolve } from "node:path";
 import { ProcessTerminal, TuiAltScreen, VStack } from "@earendil-works/pi-tui";
 import { Backlog } from "../src/board/backlog.ts";
 import { LockError } from "../src/board/lock.ts";
-import { checkTemplate, detectStack } from "../src/board/check-template.ts";
-import { BUNDLED_WORKFLOWS, RunManager } from "../src/board/manager.ts";
+import { RunManager } from "../src/board/manager.ts";
+import { PROJECT_STACKS, type ProjectStack, type Prompter, setupRepo } from "../src/board/setup.ts";
 import { type ControlServer, startControlServer } from "../src/control/server.ts";
 import { createDemoManager } from "../src/demo.ts";
 import { GitError, checkGitVersion, repoRoot } from "../src/exec/git.ts";
@@ -20,7 +20,12 @@ Usage:
   pi-fab [repo]            open the board for a git repo (default: current directory)
   pi-fab --demo            board with simulated runs (no pi, no tokens)
   pi-fab check <file…>     validate workflow files
-  pi-fab init [repo]       copy example workflows to .board/workflows/, create template .board/check.sh
+  pi-fab init [dir]        set up a repo step by step: create it if needed (git init, first
+                           commit), copy the example workflows to .board/workflows/, create
+                           .board/check.sh, show it and commit .board/
+    -y, --yes              take every default without asking
+    --node, --python, --plain
+                           project skeleton when init creates a new repo (default: asks, plain)
 
 Control: a running board serves its runs on a socket in ~/.pi-fab/boards (PI_FAB_SOCKET_DIR),
 so the pi extension of this package can show and answer them. PI_FAB_CONTROL=0 turns it off.
@@ -68,39 +73,57 @@ function check(files: string[]): number {
   return failed ? 1 : 0;
 }
 
-async function init(repoArg: string | undefined): Promise<number> {
-  const repo = await repoRoot(resolve(repoArg ?? process.cwd()));
-  const target = join(repo, ".board", "workflows");
-  mkdirSync(target, { recursive: true });
-  // recursive so prompt files (prompts/…) come along; existing files are left untouched
-  const copyTree = (src: string, dest: string) => {
-    for (const entry of readdirSync(src, { withFileTypes: true })) {
-      const from = join(src, entry.name);
-      const to = join(dest, entry.name);
-      if (entry.isDirectory()) {
-        mkdirSync(to, { recursive: true });
-        copyTree(from, to);
-      } else if (existsSync(to)) {
-        console.log(`  skipped (exists): ${to}`);
-      } else {
-        copyFileSync(from, to);
-        console.log(`  created: ${to}`);
-      }
+/** Questions on the terminal; an empty answer takes the default */
+function terminalPrompter(): Prompter {
+  const ask = async (question: string): Promise<string> => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return (await rl.question(question)).trim();
+    } finally {
+      rl.close();
     }
   };
-  copyTree(BUNDLED_WORKFLOWS, target);
+  return {
+    async confirm(question, defaultYes) {
+      for (;;) {
+        const answer = (await ask(`  ? ${question} ${defaultYes ? "[Y/n]" : "[y/N]"} `)).toLowerCase();
+        if (answer === "") return defaultYes;
+        if (["y", "yes", "j", "ja"].includes(answer)) return true;
+        if (["n", "no", "nein"].includes(answer)) return false;
+      }
+    },
+    async choose(question, options, defaultOption) {
+      for (;;) {
+        const list = options.map((o, i) => `${i + 1}) ${o}${o === defaultOption ? " (default)" : ""}`).join("  ");
+        const answer = await ask(`  ? ${question}\n    ${list}: `);
+        if (answer === "") return defaultOption;
+        const byNumber = options[Number(answer) - 1];
+        if (byNumber) return byNumber;
+        const byName = options.find((o) => o === answer.toLowerCase());
+        if (byName) return byName;
+      }
+    },
+  };
+}
 
-  // template for the checks; an existing check.sh is left untouched
-  const checkFile = join(repo, ".board", "check.sh");
-  if (existsSync(checkFile)) {
-    console.log(`  skipped (exists): ${checkFile}`);
-  } else {
-    const stack = detectStack(repo);
-    writeFileSync(checkFile, checkTemplate(stack), { mode: 0o755 });
-    console.log(`  created: ${checkFile} (template for ${stack === "unknown" ? "unknown stack" : stack})`);
+async function init(args: string[]): Promise<number> {
+  let dir: string | undefined;
+  let stack: ProjectStack | undefined;
+  let yes = false;
+  for (const arg of args) {
+    if (arg === "-y" || arg === "--yes") yes = true;
+    else if (arg.startsWith("--") && PROJECT_STACKS.includes(arg.slice(2) as ProjectStack)) stack = arg.slice(2) as ProjectStack;
+    else if (arg.startsWith("-")) {
+      console.error(`Unknown option for init: ${arg} (see pi-fab --help)`);
+      return 2;
+    } else if (dir === undefined) dir = arg;
+    else {
+      console.error(`init takes one directory, got ${dir} and ${arg}`);
+      return 2;
+    }
   }
-  console.log("Checks: review, adapt and commit .board/check.sh. Without the file the checks fail (exception: npm test when package.json exists).");
-  return 0;
+  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  return setupRepo({ dir: dir ?? process.cwd(), stack, yes, interactive, prompt: terminalPrompter() });
 }
 
 /** Serve the board on its control socket; the board works without it, so failures only warn */
@@ -156,7 +179,7 @@ async function main(): Promise<number> {
     return 2;
   }
   if (args[0] === "check") return check(args.slice(1));
-  if (args[0] === "init") return init(args[1]);
+  if (args[0] === "init") return init(args.slice(1));
 
   if (args.includes("--demo")) {
     await runTui(createDemoManager(), true);
@@ -177,7 +200,7 @@ async function main(): Promise<number> {
   try {
     repo = await repoRoot(resolve(args[0] ?? process.cwd()));
   } catch {
-    console.error(`Not a git repo: ${resolve(args[0] ?? process.cwd())}\nTip: git init && git commit --allow-empty -m init, or pi-fab --demo`);
+    console.error(`Not a git repo: ${resolve(args[0] ?? process.cwd())}\nTip: pi-fab init sets one up, or try pi-fab --demo`);
     return 1;
   }
   const manager = new RunManager({ repo, ...(piCommand ? { piCommand } : {}), ...(worktreeDir ? { worktreeDir } : {}) });

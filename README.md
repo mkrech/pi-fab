@@ -41,9 +41,18 @@ npm install -g pi-fab           # the pi-fab command
 pi install npm:pi-fab           # optional: control running boards from pi, see Control from pi
 
 pi-fab --demo                   # simulated runs, no pi, no tokens
-pi-fab init ~/my-repo           # example workflows to .board/workflows, template .board/check.sh
+pi-fab init ~/my-repo           # set up a repo step by step (creates it if needed)
 pi-fab ~/my-repo                # open the board for a repo
 ```
+
+`pi-fab init` walks through the setup and asks before it changes anything:
+
+1. **Git repository**: uses the repo it finds, or offers to create one (`git init`, branch `main`). An empty directory gets a project skeleton (`node`, `python` or `plain`), a directory with files gets them as the first commit.
+2. **pi-fab files**: copies the example workflows to `.board/workflows/` and writes a template `.board/check.sh` for the detected stack. Existing files are kept.
+3. **check.sh**: shows the template. Every run's checks call it, and it fails without tests, so adapt it to your project.
+4. **Commit**: commits `.board/` and nothing else, because runs only see committed files.
+
+`pi-fab init --yes` takes every default without asking (`--node`, `--python` or `--plain` choose the skeleton). Without a terminal and without `--yes`, `init` only copies the files into an existing repo.
 
 From a checkout of this repo, `npm install` and then `node bin/pi-fab.ts` instead of `pi-fab` (or `npm link` for the command).
 
