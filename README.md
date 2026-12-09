@@ -198,7 +198,7 @@ Tickets with `Status: resolved`, `done`, `closed` or `wontfix` are done: they le
 
 ## From spec to code
 
-For larger tasks, the examples separate planning from implementation, as in Fabro's `implement-issue`. In between you approve plan and checks:
+For larger tasks, the examples separate planning from implementation. In between you approve plan and checks:
 
 ```
 Spec in the pi chat      Plan run                          Approval          Implementation run
@@ -239,7 +239,7 @@ digraph Quick {
 }
 ```
 
-| Fabro | pi-fab |
+| In the workflow | In pi-fab |
 |---|---|
 | `box` (agent) | pi with tools in the worktree |
 | `tab` (prompt) | pi with `--no-tools`, own session |
@@ -250,11 +250,11 @@ digraph Quick {
 | `thread_id` + `fidelity="full"` | one pi session across several nodes; follow-up nodes get "New since your last stage" (e.g. the check output) |
 | `model_stylesheet`, `model`, `provider`, `reasoning_effort` | `--model`, `--provider`, `--thinking`; see [Models](#models) |
 | `output_schema="routing"` | routing JSON at the end of the response, with correction rounds; on command nodes the last JSON line of the output. If the command fails (exit ≠ 0), the JSON can still choose the edge (`preferred_next_label`, `suggested_next_ids`, `context_updates`), the outcome stays `failed` |
-| `max_visits`, `max_node_visits`, `max_retries`, `on_failure`, `retry_target`, `goal_gate`, `timeout` | as in Fabro |
+| `max_visits`, `max_node_visits`, `max_retries`, `on_failure`, `retry_target`, `goal_gate`, `timeout` | limits, retries and failure routing per node or graph |
 | `{{ goal }}`, `{{ inputs.X }}` | placeholders; every `inputs.X` except `task` becomes its own field in the "New Run" dialog |
 | `prompt="@file.md"`, `script="@file.sh"` | file relative to the workflow file, read in at load time; in scripts, placeholders are shell-quoted, so write them without quotes (`spec={{ inputs.spec }}`, not `"{{ inputs.spec }}"`); `pi-fab check` warns about quoted ones |
 | `phase="plan"`, `"work"`, `"verify"` (pi-fab) | column while the node runs: `plan` and `work` in Working, `verify` in Verify; from the first `verify` the card stays in Verify, except for `plan`. Without it: command nodes are `verify`, all others `work` |
-| `pull_request=true` on the graph (pi-fab; in Fabro `[run.pull_request]` in the run config) | after a successful run, deliver it as a pull/merge request automatically; see [Pull requests](#pull-and-merge-requests) |
+| `pull_request=true` on the graph (pi-fab) | after a successful run, deliver it as a pull/merge request automatically; see [Pull requests](#pull-and-merge-requests) |
 | `delivery=true` on the graph (pi-fab) | marks a sub-workflow as a delivery as PR/MR, like `lib/deliver-pr.fabro`; a workflow that contains one delivers itself, so `pull_request=true` does not deliver it again |
 | `update=true` on the graph (pi-fab) | marks `lib/update.fabro`, the building block for `u`; see [Updating a run](#updating-a-run) |
 
@@ -279,13 +279,13 @@ What the planning and implementation workflows do in detail:
 
 - **`create-plan`** stops immediately if the spec does not exist, and suggests committed files with the same name. The plan contains a summary, files, steps with acceptance criteria, tests, checks and open points. `check_plan` requires exactly one `plan.md`, `.board/build.sh` and `.board/check.sh`; new checks must be green on the current state, existing ones stay unchanged, code must not change.
 - **`create-plan-from-task`** shares prompt and check script with `create-plan`. Without a spec, nobody asks questions: the assumptions are in the plan under "Open points", read them at merge time.
-- **`implement-plan`** stops right at `toolchain` without `.board/check.sh`. `.board/build.sh` and `.board/lint.sh` are optional; without them the preflight checks are skipped. `verify` first merges in the base branch, as in Fabro (on conflicts it aborts, `fixup` resolves them), then build, lint and check. The two simplify rounds use the same prompt (Fabro's original); in Fabro they run with two different models, here adjustable via the stylesheet.
+- **`implement-plan`** stops right at `toolchain` without `.board/check.sh`. `.board/build.sh` and `.board/lint.sh` are optional; without them the preflight checks are skipped. `verify` first merges in the base branch (on conflicts it aborts, `fixup` resolves them), then build, lint and check. The two simplify rounds use the same prompt; which models they use is set in the stylesheet.
 
-You can validate a workflow with `node bin/pi-fab.ts check <file>`; errors are also shown in the "New Run" dialog, which then refuses to start. What differs from Fabro or is still missing (e.g. parallel nodes) is in [docs/decisions.md](docs/decisions.md).
+You can validate a workflow with `node bin/pi-fab.ts check <file>`; errors are also shown in the "New Run" dialog, which then refuses to start. Known gaps (e.g. parallel nodes) and design decisions are in [docs/decisions.md](docs/decisions.md).
 
 ### Sub-workflows
 
-A node with `shape=house` runs another workflow as a step, as in Fabro. This lets you wrap an existing workflow such as `implement-plan` without copying it:
+A node with `shape=house` runs another workflow as a step. This lets you wrap an existing workflow such as `implement-plan` without copying it:
 
 ```dot
 implement [shape=house, stack.child_workflow="implement-plan.fabro", inputs.plan="{{ context.plan_path }}"]
@@ -307,13 +307,13 @@ Then the parent's edges decide, e.g. `implement -> publish [condition="outcome=s
 
 ### Pull and merge requests
 
-Any run can be delivered as a pull request (GitHub) or merge request (GitLab) instead of a local merge. As in Fabro, this is not a node of the workflow graph but a step after the run (Fabro switches it on per workflow in `workflow.toml`, pi-fab with `pull_request=true` or `p`): the same `quick` or `feature` run ends either with `m` or as a PR/MR. There are three ways:
+Any run can be delivered as a pull request (GitHub) or merge request (GitLab) instead of a local merge. This is not a node of the workflow graph but a step after the run (switched on with `pull_request=true` or `p`): the same `quick` or `feature` run ends either with `m` or as a PR/MR. There are three ways:
 
 - **`p` on a finished run** in the Merge column, after reviewing it with `D`. Works for successful runs of any workflow
 - **`pull_request=true`** in the graph of the workflow you start: after a successful run, the delivery follows automatically, without asking. Ignored in sub-workflows and in workflows that deliver themselves (like `forge-pr`, so its "Keep local" stays local; `pi-fab check` warns)
 - **as a sub-workflow** where a workflow wants it, e.g. `forge-pr` after its push gate
 
-Not delivered, neither with `p` nor automatically: runs with versions (merge those with `m`; a PR/MR would also contain the work after the last version), runs that reached the exit after a failed stage, and runs without changes against the base branch (`pull_request=true` skips them and notes it in the log, `p` refuses them). Unlike Fabro, there is no `force` for unsuccessful runs: a run that did not succeed is resumed, fixed or discarded, not delivered. The delivery runs without the run's time budget and soft stop. Requests are opened ready for review (Fabro defaults to drafts) and without auto-merge.
+Not delivered, neither with `p` nor automatically: runs with versions (merge those with `m`; a PR/MR would also contain the work after the last version), runs that reached the exit after a failed stage, and runs without changes against the base branch (`pull_request=true` skips them and notes it in the log, `p` refuses them). There is no `force` for unsuccessful runs: a run that did not succeed is resumed, fixed or discarded, not delivered. The delivery runs without the run's time budget and soft stop. Requests are opened ready for review, not as drafts, and without auto-merge.
 
 A workflow that delivers itself, like `forge-pr`, contains a sub-workflow marked with `graph [delivery=true]` (as `lib/deliver-pr.fabro` is, also as an inline copy); `pull_request=true` does not deliver it a second time. This is decided from the graph, not from the path a run takes: a delivery on a branch the run did not take still counts.
 
@@ -353,7 +353,7 @@ The agent nodes should not modify `check.sh` afterwards. This is not enforced, s
 
 ### Versions and time budget
 
-For "ship a small v1 early, then improve version by version" (a pi-fab extension, not a Fabro standard):
+For "ship a small v1 early, then improve version by version":
 
 | Attribute | Where | Effect |
 |---|---|---|
@@ -381,7 +381,7 @@ graph [goal="{{ inputs.task }}", max_node_visits=4,
 Selectors: `*` < shape (`box`, `tab`) < `.class` (also from subgraph labels, `"Implementation"` → `.implementation`) < `#node-id`. Models always with a provider prefix; available ones are shown by `pi --list-models`.
 
 - Nodes in the same thread keep the model of the first node; a different model needs its own session.
-- `implement-plan` sets `reasoning_effort="xhigh"` or `"max"` on its nodes, as in Fabro; this wins over stylesheet and default. For a different level, copy the file into the repo with `pi-fab init` and change it there. High levels make runs noticeably slower and more expensive.
+- `implement-plan` sets `reasoning_effort="xhigh"` or `"max"` on its nodes; this wins over stylesheet and default. For a different level, copy the file into the repo with `pi-fab init` and change it there. High levels make runs noticeably slower and more expensive.
 
 ### pi resources per run or node
 
@@ -437,7 +437,7 @@ node scripts/e2e.ts         # quick workflow with real pi in a throwaway repo
 
 | Path | Content |
 |---|---|
-| `src/dot/parse.ts` | DOT parser for Fabro's subset |
+| `src/dot/parse.ts` | DOT parser for the supported subset |
 | `src/workflow/` | loading (incl. `@file` and sub-workflows), model, validation, conditions, edge selection, stylesheet, templates, human gates, routing JSON, pi resources |
 | `src/engine/runner.ts` | execution of a run |
 | `src/exec/` | pi RPC client, shell, git (worktrees, merge with conflict and collision checks) |

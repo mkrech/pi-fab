@@ -1,4 +1,4 @@
-// pi extension (pi-fab.ts): control running pi-fabs from a pi session.
+// pi extension (pi-fab.ts): control running pi-fab boards from a pi session.
 //   board_status        tool: the boards, their runs, the questions waiting for an answer, the backlog
 //   board_answer        tool: answer a run's open question (human gate or dialog of a pi extension)
 //   board_start_ticket  tool: start a run for a backlog ticket, after the user confirms it in pi
@@ -258,7 +258,7 @@ export default function (pi: ExtensionAPI) {
     name: "board_status",
     label: "Board status",
     description:
-      "Show the running pi-fabs (Kanban boards that run Fabro workflows with pi): their runs, the column " +
+      "Show the running pi-fab boards (Kanban boards that run workflows with pi): their runs, the column " +
       "(Working, Pending, Verify, Merge), the open questions with the options to answer them, and the backlog " +
       "(open tickets: ready, blocked by other tickets, or waiting for a human). " +
       "Pass run to see one run with the full context of its question, or ticket to read one ticket in full.",
