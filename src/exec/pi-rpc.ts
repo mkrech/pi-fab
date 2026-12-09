@@ -9,7 +9,7 @@ import { type LlmResult, type LlmSession, type LlmSessionOptions, ModelError, ty
 import { KILL_GRACE_MS, signalProcessGroup } from "./process-group.ts";
 
 export interface PiRpcOptions {
-  /** pi command, default "pi" (override with PI_BOARD_PI) */
+  /** pi command, default "pi" (override with PI_FAB_PI) */
   command?: string;
   cwd: string;
   args: string[];
@@ -57,11 +57,11 @@ export class PiRpcProcess {
   }
 
   start(): Promise<void> {
-    const command = this.options.command ?? process.env.PI_BOARD_PI ?? "pi";
+    const command = this.options.command ?? process.env.PI_FAB_PI ?? "pi";
     const child = spawn(command, ["--mode", "rpc", ...this.options.args], {
       cwd: this.options.cwd,
-      // PI_BOARD last: the marker cannot be overridden (same order as for commands in local.ts)
-      env: { ...process.env, ...this.options.env, PI_BOARD: "1" },
+      // PI_FAB last: the marker cannot be overridden (same order as for commands in local.ts)
+      env: { ...process.env, ...this.options.env, PI_FAB: "1" },
       stdio: ["pipe", "pipe", "pipe"],
       // own process group, so stop() also ends what pi's tools started (dev servers, watchers)
       detached: true,

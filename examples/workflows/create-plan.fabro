@@ -25,7 +25,7 @@ digraph CreatePlan {
     write_plan [label="Write plan", phase="plan", thread_id="plan", fidelity="full", prompt="@prompts/create-plan/plan.md"]
 
     // Checks: plan.md, .board/build.sh and .board/check.sh are present, build/lint/check run green on the
-    // current state (check with PI_BOARD_ALLOW_NO_TESTS=1), existing checks are unchanged, otherwise only
+    // current state (check with PI_FAB_ALLOW_NO_TESTS=1), existing checks are unchanged, otherwise only
     // GLOSSARY.md, ADRs and new check scripts changed.
     // If it fails, write_plan revises in the same session (sees the output as a delta).
     check_plan [label="Check plan", shape=parallelogram, phase="plan", script="@scripts/create-plan/check-plan.sh"]

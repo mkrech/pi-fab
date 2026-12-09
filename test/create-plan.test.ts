@@ -30,7 +30,7 @@ const { workflow, diagnostics } = loadWorkflowFile(WF_PATH);
 
 /** Repo with a committed spec and a run worktree in which `files` are changed and committed */
 function runWith(files: Record<string, string>, baseFiles: Record<string, string> = {}): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-plan-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-plan-")));
   roots.push(root);
   const repo = join(root, "app");
   mkdirSync(join(repo, ".scratch", "calculator"), { recursive: true });
@@ -60,7 +60,7 @@ function runWith(files: Record<string, string>, baseFiles: Record<string, string
 
 async function checkPlan(wt: string, spec: string, node = "check_plan") {
   const script = render(str(workflow!.nodes.get(node)!.attrs, "script")!, { goal: "", inputs: { spec, task: "x" }, vars: {} }, shellQuote);
-  return runShell({ cwd: wt, script, language: "shell", env: { PI_BOARD_BASE_BRANCH: "main" }, signal: new AbortController().signal, onOutput: () => {} });
+  return runShell({ cwd: wt, script, language: "shell", env: { PI_FAB_BASE_BRANCH: "main" }, signal: new AbortController().signal, onOutput: () => {} });
 }
 
 describe("create-plan", () => {
@@ -148,8 +148,8 @@ describe("create-plan", () => {
     assert.doesNotMatch(r.output, /build\.sh is/);
   });
 
-  it("check_plan: check.sh runs with PI_BOARD_ALLOW_NO_TESTS=1", async () => {
-    const check = 'if [ "$PI_BOARD_ALLOW_NO_TESTS" = 1 ]; then exit 0; fi; exit 1\n';
+  it("check_plan: check.sh runs with PI_FAB_ALLOW_NO_TESTS=1", async () => {
+    const check = 'if [ "$PI_FAB_ALLOW_NO_TESTS" = 1 ]; then exit 0; fi; exit 1\n';
     const r = await checkPlan(runWith({ ".scratch/calculator/plan.md": "# Plan\n", ".board/check.sh": check, ".board/build.sh": "true\n" }), ".scratch/calculator/spec.md");
     assert.equal(r.exitCode, 0, r.output);
   });

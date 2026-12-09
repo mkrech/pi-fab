@@ -1,6 +1,6 @@
 // Deliver PR: delivers the work of a run as a pull request (GitHub) or merge request (GitLab)
 // instead of a local merge. A building block, not a workflow of its own (it is in lib/, so the
-// "New Run" dialog does not list it). pi-board runs it
+// "New Run" dialog does not list it). pi-fab runs it
 //   - when you press p on a finished run in the Merge column,
 //   - automatically after a successful run of a workflow with graph [pull_request=true],
 //   - wherever a workflow uses it as a sub-workflow, e.g. forge-pr after its push gate.
@@ -9,10 +9,10 @@
 //
 // It has no gate of its own: pressing p, pull_request=true or a gate before it is the decision
 // to push. The PR/MR body is the plan.md of the run if there is one (scripts/forge/pr-create.sh).
-// Needs: origin on GitHub or GitLab (or PI_BOARD_FORGE=github|gitlab), gh or glab logged in
+// Needs: origin on GitHub or GitLab (or PI_FAB_FORGE=github|gitlab), gh or glab logged in
 // (gh auth login / glab auth login). After the run the card shows the PR link; merge it there
 // and remove the run with d.
-// pi-board uses .board/workflows/lib/deliver-pr.fabro of the repo if it exists (pi-board init
+// pi-fab uses .board/workflows/lib/deliver-pr.fabro of the repo if it exists (pi-fab init
 // copies this file there), otherwise this one.
 // delivery=true marks it as a delivery: a workflow that contains it (also as an inline copy)
 // delivers itself, so pull_request=true does not deliver it a second time.

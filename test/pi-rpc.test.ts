@@ -20,7 +20,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   const ok = (data) => send({ type: "response", id: cmd.id, success: true, data });
   switch (cmd.type) {
     case "get_state":
-      return ok({ piBoard: process.env.PI_BOARD });
+      return ok({ piFab: process.env.PI_FAB });
     case "prompt":
       if (mode === "fail") return send({ type: "response", id: cmd.id, success: false, error: "boom" });
       if (mode === "handled") return ok({ disposition: "handled" });
@@ -41,7 +41,7 @@ let dir: string;
 let fakePi: string;
 
 before(() => {
-  dir = mkdtempSync(join(tmpdir(), "pi-board-rpc-"));
+  dir = mkdtempSync(join(tmpdir(), "pi-fab-rpc-"));
   fakePi = join(dir, "fake-pi.mjs");
   writeFileSync(fakePi, FAKE_PI);
   chmodSync(fakePi, 0o755);
@@ -152,11 +152,11 @@ describe("PiRpcProcess", () => {
     assert.ok(await waitFor(() => leftover(secs) === 0), "child of pi still running after stop()");
   });
 
-  it("PI_BOARD=1 cannot be overridden through env", T, async () => {
-    const proc = new PiRpcProcess({ command: fakePi, cwd: dir, args: [], env: { PI_BOARD: "0" } });
+  it("PI_FAB=1 cannot be overridden through env", T, async () => {
+    const proc = new PiRpcProcess({ command: fakePi, cwd: dir, args: [], env: { PI_FAB: "0" } });
     await proc.start();
-    const state = (await proc.request({ type: "get_state" })) as { piBoard?: string };
+    const state = (await proc.request({ type: "get_state" })) as { piFab?: string };
     await proc.stop();
-    assert.equal(state.piBoard, "1");
+    assert.equal(state.piFab, "1");
   });
 });

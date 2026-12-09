@@ -25,7 +25,7 @@ export async function git(cwd: string, args: string[]): Promise<string> {
   }
 }
 
-/** Oldest git that pi-board supports: mergeConflicts needs `git merge-tree --write-tree` (2.38) */
+/** Oldest git that pi-fab supports: mergeConflicts needs `git merge-tree --write-tree` (2.38) */
 export const MIN_GIT_VERSION: readonly [number, number] = [2, 38];
 
 /** Parse `git --version` output ("git version 2.43.0", "git version 2.39.3 (Apple Git-146)") */
@@ -46,7 +46,7 @@ export async function checkGitVersion(): Promise<void> {
   if (!version) return; // unknown format: do not block, merge errors still explain themselves
   if (!isSupportedGitVersion(version)) {
     const [minMajor, minMinor] = MIN_GIT_VERSION;
-    throw new GitError(`pi-board needs git ≥ ${minMajor}.${minMinor} (for git merge-tree --write-tree), found ${version.join(".")}. Please update git.`);
+    throw new GitError(`pi-fab needs git ≥ ${minMajor}.${minMinor} (for git merge-tree --write-tree), found ${version.join(".")}. Please update git.`);
   }
 }
 
@@ -99,7 +99,7 @@ export async function commitAll(cwd: string, message: string): Promise<boolean> 
   if (await mergeInProgress(cwd)) return false;
   await git(cwd, ["add", "-A"]);
   if ((await git(cwd, ["diff", "--cached", "--name-only"])).trim() === "") return false;
-  await git(cwd, ["-c", "user.name=pi-board", "-c", "user.email=pi-board@localhost", "commit", "-q", "--no-verify", "-m", message]);
+  await git(cwd, ["-c", "user.name=pi-fab", "-c", "user.email=pi-fab@localhost", "commit", "-q", "--no-verify", "-m", message]);
   return true;
 }
 
@@ -236,7 +236,7 @@ export async function mergeRun(repo: string, branch: string, base: string, messa
   const conflicts = await mergeConflicts(repo, base, branch);
   if (conflicts.length > 0) throw new MergeConflictError(branch, base, conflicts);
   try {
-    await git(repo, ["-c", "user.name=pi-board", "-c", "user.email=pi-board@localhost", "merge", "--no-ff", "--no-edit", "-m", message, branch]);
+    await git(repo, ["-c", "user.name=pi-fab", "-c", "user.email=pi-fab@localhost", "merge", "--no-ff", "--no-edit", "-m", message, branch]);
   } catch (err) {
     await git(repo, ["merge", "--abort"]).catch(() => {});
     throw new GitError(`Merge failed and aborted: ${(err as Error).message}`);
@@ -249,7 +249,7 @@ export async function headCommit(cwd: string): Promise<string> {
 
 /** Set an annotated tag on HEAD (does not overwrite); returns the commit */
 export async function tagHead(cwd: string, name: string, message: string): Promise<string> {
-  await git(cwd, ["-c", "user.name=pi-board", "-c", "user.email=pi-board@localhost", "tag", "-a", name, "-m", message]);
+  await git(cwd, ["-c", "user.name=pi-fab", "-c", "user.email=pi-fab@localhost", "tag", "-a", name, "-m", message]);
   return headCommit(cwd);
 }
 

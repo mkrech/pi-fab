@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
 
 const SCRIPT = resolve(import.meta.dirname, "../scripts/new-repo.sh");
-const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-new-repo-")));
+const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-new-repo-")));
 after(() => rmSync(root, { recursive: true, force: true }));
 
 function run(...args: string[]) {
@@ -16,7 +16,7 @@ function run(...args: string[]) {
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 describe("scripts/new-repo.sh", () => {
-  it("creates a Python repo with the project file, pi-board's workflows and two commits", () => {
+  it("creates a Python repo with the project file, pi-fab's workflows and two commits", () => {
     const dir = join(root, "calc");
     const r = run(dir, "--python", "--description", "Calculator CLI");
     assert.equal(r.code, 0, r.out);
@@ -24,10 +24,10 @@ describe("scripts/new-repo.sh", () => {
     assert.match(readFileSync(join(dir, "README.md"), "utf8"), /Calculator CLI/);
     assert.ok(existsSync(join(dir, ".board", "workflows", "feature.fabro")));
     assert.match(readFileSync(join(dir, ".board", "check.sh"), "utf8"), /unittest/);
-    assert.equal(git(dir, "log", "--format=%s"), "pi-board setup\ninit");
+    assert.equal(git(dir, "log", "--format=%s"), "pi-fab setup\ninit");
     assert.equal(git(dir, "status", "--porcelain"), "");
     assert.equal(git(dir, "branch", "--show-current"), "main");
-    assert.match(r.out, /pi -e .*extension\/pi-board\.ts/);
+    assert.match(r.out, /pi -e .*extension\/pi-fab\.ts/);
   });
 
   it("adds only .board/ to an existing repo and is idempotent", () => {
@@ -39,7 +39,7 @@ describe("scripts/new-repo.sh", () => {
     git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first");
 
     assert.equal(run(dir).code, 0);
-    assert.equal(git(dir, "log", "--format=%s"), "pi-board setup\nfirst");
+    assert.equal(git(dir, "log", "--format=%s"), "pi-fab setup\nfirst");
     assert.ok(!existsSync(join(dir, "README.md")));
 
     const again = run(dir);

@@ -16,7 +16,7 @@ after(() => {
 });
 
 function dir(files: Record<string, string> = {}): string {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-scripts-")));
+  const d = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-scripts-")));
   roots.push(d);
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(join(d, name, ".."), { recursive: true });
@@ -30,8 +30,8 @@ async function run(script: string, cwd: string, env: Record<string, string> = {}
   return runShell({ cwd, script: text, language: "shell", env, signal: new AbortController().signal, onOutput: () => {} });
 }
 
-/** check.sh that is red without tests, unless PI_BOARD_ALLOW_NO_TESTS=1 */
-const STRICT = 'if [ "$PI_BOARD_ALLOW_NO_TESTS" = 1 ]; then echo allowed; exit 0; fi; echo "no tests"; exit 1\n';
+/** check.sh that is red without tests, unless PI_FAB_ALLOW_NO_TESTS=1 */
+const STRICT = 'if [ "$PI_FAB_ALLOW_NO_TESTS" = 1 ]; then echo allowed; exit 0; fi; echo "no tests"; exit 1\n';
 
 describe("scripts/check.sh", () => {
   it("calls .board/check.sh and passes on its exit code", async () => {
@@ -45,7 +45,7 @@ describe("scripts/check.sh", () => {
     assert.match(r.output, /^FAIL: No check configured/m);
   });
 
-  it("does not set PI_BOARD_ALLOW_NO_TESTS (verify requires tests)", async () => {
+  it("does not set PI_FAB_ALLOW_NO_TESTS (verify requires tests)", async () => {
     assert.equal((await run("check.sh", dir({ ".board/check.sh": STRICT }))).exitCode, 1);
   });
 });

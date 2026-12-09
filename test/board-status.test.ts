@@ -18,23 +18,23 @@ function recorder() {
 describe("board status for the terminal (OSC 7501, shown by Herdr)", () => {
   it("what needs the person first (gates, then failures), then running runs, else idle", () => {
     assert.deepEqual(boardStatus([run("A", "running"), run("Calc", "waiting")]), {
-      status: { state: "blocked", app: "pi-board", kind: "question", message: "Gate: Calc" },
-      title: "pi-board · Gate: Calc",
+      status: { state: "blocked", app: "pi-fab", kind: "question", message: "Gate: Calc" },
+      title: "pi-fab · Gate: Calc",
     });
-    assert.equal(boardStatus([run("B", "waiting"), run("C", "waiting")]).title, "pi-board · 2 gates: B, …");
-    assert.deepEqual(boardStatus([run("Calc", "running"), run("Old", "succeeded")]), { status: { state: "working", app: "pi-board" }, title: "pi-board · Calc" });
-    assert.equal(boardStatus([run("A", "running"), run("B", "running")]).title, "pi-board · 2 runs");
+    assert.equal(boardStatus([run("B", "waiting"), run("C", "waiting")]).title, "pi-fab · 2 gates: B, …");
+    assert.deepEqual(boardStatus([run("Calc", "running"), run("Old", "succeeded")]), { status: { state: "working", app: "pi-fab" }, title: "pi-fab · Calc" });
+    assert.equal(boardStatus([run("A", "running"), run("B", "running")]).title, "pi-fab · 2 runs");
     const failed = run("X", "failed");
-    assert.deepEqual(boardStatus([failed], [failed]), { status: { state: "blocked", app: "pi-board", message: "Failed: X" }, title: "pi-board · Failed: X" });
-    assert.deepEqual(boardStatus([run("Old", "succeeded"), failed]), { status: { state: "idle", app: "pi-board" }, title: "pi-board" }, "failures from before this session do not count");
+    assert.deepEqual(boardStatus([failed], [failed]), { status: { state: "blocked", app: "pi-fab", message: "Failed: X" }, title: "pi-fab · Failed: X" });
+    assert.deepEqual(boardStatus([run("Old", "succeeded"), failed]), { status: { state: "idle", app: "pi-fab" }, title: "pi-fab" }, "failures from before this session do not count");
     assert.deepEqual(boardStatus([run("A", "running"), failed], [failed]), boardStatus([failed], [failed]), "a failure is not hidden by running runs");
     assert.equal(boardStatus([run("A", "waiting"), failed], [failed]).status.message, "Gate: A", "a gate comes first");
     const y = run("Y", "failed");
-    assert.equal(boardStatus([failed, y], [failed, y]).title, "pi-board · 2 failed: X, …");
+    assert.equal(boardStatus([failed, y], [failed, y]).title, "pi-fab · 2 failed: X, …");
   });
 
   it("encodes as Herdr expects it (pi-tui's encoder)", () => {
-    assert.match(formatProgramStatus(boardStatus([run("Calc", "waiting")]).status), /^\x1b\]7501;state=blocked:app=pi-board:kind=question:msg=/);
+    assert.match(formatProgramStatus(boardStatus([run("Calc", "waiting")]).status), /^\x1b\]7501;state=blocked:app=pi-fab:kind=question:msg=/);
   });
 
   it("passes on only changes; done after a success, kept until something changes", () => {
@@ -49,14 +49,14 @@ describe("board status for the terminal (OSC 7501, shown by Herdr)", () => {
     reporter.update([]); // merged
     reporter.update([run("Next", "running")]);
     assert.deepEqual(states(), ["idle", "working", "blocked", "working", "done", "working"]);
-    assert.deepEqual(titles, ["pi-board", "pi-board · Calc", "pi-board · Gate: Calc", "pi-board · Calc", "pi-board", "pi-board · Next"]);
+    assert.deepEqual(titles, ["pi-fab", "pi-fab · Calc", "pi-fab · Gate: Calc", "pi-fab · Calc", "pi-fab", "pi-fab · Next"]);
   });
 
   it("a run that fails needs the person until it is retried or discarded", () => {
     const { reporter, statuses, states } = recorder();
     reporter.update([run("Calc", "running")]);
     reporter.update([run("Calc", "failed")]);
-    assert.deepEqual(statuses.at(-1), { state: "blocked", app: "pi-board", message: "Failed: Calc" });
+    assert.deepEqual(statuses.at(-1), { state: "blocked", app: "pi-fab", message: "Failed: Calc" });
     reporter.update([run("Calc", "failed")]);
     reporter.update([run("Calc", "running")]); // a failed delivery retried with p
     reporter.update([run("Calc", "failed")]);
@@ -72,7 +72,7 @@ describe("board status for the terminal (OSC 7501, shown by Herdr)", () => {
     reporter.update([run("A", "succeeded"), run("X", "failed"), run("B", "running")]);
     reporter.update([run("A", "succeeded"), run("B", "running")]); // X discarded
     assert.deepEqual(states(), ["working", "blocked", "working"]);
-    assert.deepEqual(titles, ["pi-board · 2 runs", "pi-board · Failed: X", "pi-board · B"]);
+    assert.deepEqual(titles, ["pi-fab · 2 runs", "pi-fab · Failed: X", "pi-fab · B"]);
   });
 
   it("catches runs that fail or succeed before a render saw them running", () => {
@@ -134,6 +134,6 @@ describe("board status in the app", () => {
     app.render(160);
     app.render(160);
     assert.deepEqual(statuses.map((s) => s.state), ["idle", "blocked"]);
-    assert.equal(titles.at(-1), "pi-board · Gate: Calc");
+    assert.equal(titles.at(-1), "pi-fab · Gate: Calc");
   });
 });

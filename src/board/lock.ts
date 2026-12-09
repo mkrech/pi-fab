@@ -1,4 +1,4 @@
-// Lock per repo: only one pi-board instance may manage a repo's .board/runs and worktrees.
+// Lock per repo: only one pi-fab instance may manage a repo's .board/runs and worktrees.
 // File .board/lock with process ID, host and start time. Multiple runs within one instance are
 // not affected.
 
@@ -18,7 +18,7 @@ export class LockError extends Error {
     const since = new Date(holder.startedAt).toLocaleString();
     super(
       message ??
-        `pi-board is already running for this repo (PID ${holder.pid} on ${holder.host}, since ${since}).\n` +
+        `pi-fab is already running for this repo (PID ${holder.pid} on ${holder.host}, since ${since}).\n` +
           `Use that instance or quit it. If it crashed, delete ${path}.`,
     );
     this.name = "LockError";
@@ -120,7 +120,7 @@ function startingError(path: string): LockError {
   return new LockError(
     { pid: 0, host: "unknown", startedAt: Date.now() },
     path,
-    `Another pi-board instance is just starting for this repo (${path} is being written or taken over). Try again in a moment.`,
+    `Another pi-fab instance is just starting for this repo (${path} is being written or taken over). Try again in a moment.`,
   );
 }
 

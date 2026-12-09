@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BUNDLED_WORKFLOWS, RunManager } from "../src/board/manager.ts";
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-e2e-")));
+const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-e2e-")));
 const repo = join(root, "demo-app");
 mkdirSync(join(repo, ".board"), { recursive: true });
 const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });

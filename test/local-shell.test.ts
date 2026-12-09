@@ -21,7 +21,7 @@ function leftover(secs: string): number {
 }
 
 async function run(script: string, opts: { timeoutMs?: number; abortAfterMs?: number }) {
-  const cwd = mkdtempSync(join(tmpdir(), "pi-board-shell-"));
+  const cwd = mkdtempSync(join(tmpdir(), "pi-fab-shell-"));
   const ac = new AbortController();
   if (opts.abortAfterMs !== undefined) setTimeout(() => ac.abort(), opts.abortAfterMs);
   const t0 = Date.now();
@@ -64,7 +64,7 @@ describe("runShell stops the whole command", () => {
   });
 
   it("an already aborted signal stops the command immediately", T, async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "pi-board-shell-"));
+    const cwd = mkdtempSync(join(tmpdir(), "pi-fab-shell-"));
     const ac = new AbortController();
     ac.abort();
     const t0 = Date.now();

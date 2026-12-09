@@ -1,10 +1,10 @@
 # Checks the result of write_plan (create-plan and create-plan-from-task):
 # - exactly one plan.md was created or changed and is not empty
 # - .board/build.sh and .board/check.sh are present; check scripts that already existed are unchanged
-# - build.sh and lint.sh run green on the current state, check.sh with PI_BOARD_ALLOW_NO_TESTS=1
+# - build.sh and lint.sh run green on the current state, check.sh with PI_FAB_ALLOW_NO_TESTS=1
 #   (otherwise the preflight checks of implement-plan fail immediately)
 # - otherwise only GLOSSARY.md, ADRs under docs/adr/ and new check scripts were changed
-base=$PI_BOARD_BASE_BRANCH
+base=$PI_FAB_BASE_BRANCH
 changed=$(git diff --name-only "$base"...HEAD)
 fail=0
 
@@ -46,8 +46,8 @@ for f in build lint; do
     fail=1
   fi
 done
-if [ -f .board/check.sh ] && ! PI_BOARD_ALLOW_NO_TESTS=1 sh .board/check.sh >/dev/null 2>&1; then
-  echo 'FAIL: .board/check.sh is red with PI_BOARD_ALLOW_NO_TESTS=1'
+if [ -f .board/check.sh ] && ! PI_FAB_ALLOW_NO_TESTS=1 sh .board/check.sh >/dev/null 2>&1; then
+  echo 'FAIL: .board/check.sh is red with PI_FAB_ALLOW_NO_TESTS=1'
   fail=1
 fi
 

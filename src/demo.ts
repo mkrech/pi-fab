@@ -167,7 +167,7 @@ const SEED: { workflow: string; title: string; repo: string; delay: number }[] =
 ];
 
 export function createDemoManager(): RunManager {
-  const repo = mkdtempSync(join(tmpdir(), "pi-board-demo-"));
+  const repo = mkdtempSync(join(tmpdir(), "pi-fab-demo-"));
   const manager = new RunManager({ repo, noGit: true, executors: demoExecutors });
   for (const seed of SEED) {
     setTimeout(() => {

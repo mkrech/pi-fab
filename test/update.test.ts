@@ -39,7 +39,7 @@ const WORKFLOW = `digraph Mini {
 }`;
 
 function makeRepo(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-update-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-update-")));
   roots.push(root);
   const repo = join(root, "calc");
   mkdirSync(join(repo, ".board", "workflows"), { recursive: true });
@@ -248,7 +248,7 @@ describe("updating a run with its base branch", () => {
 describe("scripts/update", () => {
   async function script(name: string, cwd: string, base = "main") {
     const text = readFileSync(join(BUNDLED_WORKFLOWS, "scripts", "update", name), "utf8");
-    return runShell({ cwd, script: text, language: "shell", env: { PI_BOARD_BASE_BRANCH: base }, signal: new AbortController().signal, onOutput: () => {} });
+    return runShell({ cwd, script: text, language: "shell", env: { PI_FAB_BASE_BRANCH: base }, signal: new AbortController().signal, onOutput: () => {} });
   }
 
   function branchRepo(): string {

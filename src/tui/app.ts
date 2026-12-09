@@ -351,7 +351,7 @@ export class BoardApp implements Component, Focusable {
     this.dialog = new ConfirmDialog(
       "Pull request",
       `Push ${run.branch} to origin and open a pull/merge request against ${run.baseBranch}? ` +
-        "pi-board then waits for CI; if it is red, an agent fixes it and pushes again. Needs gh or glab, logged in.",
+        "pi-fab then waits for CI; if it is red, an agent fixes it and pushes again. Needs gh or glab, logged in.",
       () => {
         this.dialog = undefined;
         if (this.view.kind !== "board") this.view = { kind: "board" };
@@ -460,7 +460,7 @@ export class BoardApp implements Component, Focusable {
     const list = runs.map((r) => `• ${r.id} ${r.title.slice(0, 50)} (at ${r.currentNode})`).join("\n");
     this.dialog = new ConfirmDialog(
       "Interrupted runs",
-      `${runs.length} run(s) were interrupted when pi-board last quit:\n${list}\n\nResume now? You can resume them individually later with r on the card.`,
+      `${runs.length} run(s) were interrupted when pi-fab last quit:\n${list}\n\nResume now? You can resume them individually later with r on the card.`,
       () => {
         this.dialog = undefined;
         for (const r of runs) {

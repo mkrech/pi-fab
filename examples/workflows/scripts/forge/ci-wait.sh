@@ -11,15 +11,15 @@
 # A read error of the forge API (e.g. "GraphQL: Something went wrong") is retried a few times in a
 # row before the step fails, so a short hiccup of GitHub or GitLab does not end the run; a
 # successful read starts the count again, so hiccups spread over a long CI wait do not add up.
-# Limit the wait with timeout on the node, e.g. timeout="60m". PI_BOARD_CI_POLL: seconds between
-# polls (default 15), PI_BOARD_CI_APPEAR: polls of 5 s to wait for CI to show up (default 12),
-# PI_BOARD_CI_RETRIES: retries after read errors (default 3), PI_BOARD_CI_RETRY_WAIT: seconds
+# Limit the wait with timeout on the node, e.g. timeout="60m". PI_FAB_CI_POLL: seconds between
+# polls (default 15), PI_FAB_CI_APPEAR: polls of 5 s to wait for CI to show up (default 12),
+# PI_FAB_CI_RETRIES: retries after read errors (default 3), PI_FAB_CI_RETRY_WAIT: seconds
 # between them (default 10).
-branch=$PI_BOARD_BRANCH
-poll=${PI_BOARD_CI_POLL:-15}
-appear=${PI_BOARD_CI_APPEAR:-12}
-retries=${PI_BOARD_CI_RETRIES:-3}
-retry_wait=${PI_BOARD_CI_RETRY_WAIT:-10}
+branch=$PI_FAB_BRANCH
+poll=${PI_FAB_CI_POLL:-15}
+appear=${PI_FAB_CI_APPEAR:-12}
+retries=${PI_FAB_CI_RETRIES:-3}
+retry_wait=${PI_FAB_CI_RETRY_WAIT:-10}
 # not a whole number: the default, instead of a broken comparison (and endless retries) later
 number() { case $1 in '' | *[!0-9]*) echo "$2" ;; *) echo "$1" ;; esac; }
 poll=$(number "$poll" 15)
@@ -28,7 +28,7 @@ retries=$(number "$retries" 3)
 retry_wait=$(number "$retry_wait" 10)
 
 url=$(git remote get-url origin 2>/dev/null)
-forge=${PI_BOARD_FORGE:-}
+forge=${PI_FAB_FORGE:-}
 if [ -z "$forge" ]; then
   case "$url" in
     *github*) forge=github ;;
@@ -67,7 +67,7 @@ case "$forge" in
   github) cli=gh ;;
   gitlab) cli=glab ;;
   *)
-    echo "FAIL: origin (${url:-none}) is neither GitHub nor GitLab; set PI_BOARD_FORGE=github or gitlab"
+    echo "FAIL: origin (${url:-none}) is neither GitHub nor GitLab; set PI_FAB_FORGE=github or gitlab"
     exit 1
     ;;
 esac

@@ -1,7 +1,7 @@
 # Marks the run's ticket as done (implement-ticket): sets its "Status:" line to resolved (kept bold
 # if it was), or adds one below the title. The run commits it; the merge brings it into the base
 # branch, and the board then counts the ticket as done, which frees the tickets it blocked.
-# The path comes from the ticket field (pi-board quotes the value itself).
+# The path comes from the ticket field (pi-fab quotes the value itself).
 set -e
 file={{ inputs.ticket }}
 if [ -z "$file" ] || [ ! -f "$file" ]; then

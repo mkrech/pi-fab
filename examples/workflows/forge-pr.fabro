@@ -10,8 +10,8 @@
 // (plan_path, set by find_plan). "Keep local" ends without pushing: merge with m, or deliver
 // later with p. Any other workflow can be delivered as a PR with p, or automatically with
 // graph [pull_request=true].
-// Needs: origin on GitHub or GitLab (or PI_BOARD_FORGE=github|gitlab), gh or glab logged in
-// (gh auth login / glab auth login). pi-board pushes only after the "Push" gate.
+// Needs: origin on GitHub or GitLab (or PI_FAB_FORGE=github|gitlab), gh or glab logged in
+// (gh auth login / glab auth login). pi-fab pushes only after the "Push" gate.
 
 digraph ForgePR {
     graph [goal="{{ inputs.task }}", max_node_visits=4]

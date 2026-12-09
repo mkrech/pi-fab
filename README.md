@@ -1,9 +1,9 @@
-# pi-board
+# pi-fab
 
-A Kanban board in the terminal that runs workflows in the style of [Fabro](https://docs.fabro.sh) with the pi coding agent. You describe the flow as a DOT graph. pi-board creates a git worktree per run and starts pi processes over RPC for the LLM stages. Runs appear as cards in the Working, Pending, Verify and Merge columns; a Backlog column on the left shows the repo's tickets, which start a run with one key. Fabro calls its model a *dark software factory* – humans define specs, gates and verification, the factory handles the rest; pi-board brings this approach to the terminal.
+A Kanban board in the terminal that runs workflows in the style of [Fabro](https://docs.fabro.sh) with the pi coding agent. You describe the flow as a DOT graph. pi-fab creates a git worktree per run and starts pi processes over RPC for the LLM stages. Runs appear as cards in the Working, Pending, Verify and Merge columns; a Backlog column on the left shows the repo's tickets, which start a run with one key. Fabro calls its model a *dark software factory* – humans define specs, gates and verification, the factory handles the rest; pi-fab brings this approach to the terminal.
 
 ```
- ◆ pi-board  ~/tmp/calc                                                                                                 1 running · 1 waiting · $0.31
+ ◆ pi-fab  ~/tmp/calc                                                                                                 1 running · 1 waiting · $0.31
  ● Backlog 2                   ● Working 1                   ● Pending 1                   ● Verify 0                    ● Merge 1
 ┌▶──────────────────────────┐ ┌───────────────────────────┐ ┌───────────────────────────┐   –                           ┌───────────────────────────┐
 │calc-cli · 03         ☐ 0/5│ │calc #b061f6         2m 00s│ │api #43bafa          6m 00s│                               │calc #7266af         1h 04m│
@@ -16,14 +16,14 @@ A Kanban board in the terminal that runs workflows in the style of [Fabro](https
 
 ## Quick start
 
-You need Node ≥ 22.18, git ≥ 2.38 (for `git merge-tree --write-tree`), and a configured pi (`pi` in PATH; another command with `--pi <command>` or `PI_BOARD_PI`).
+You need Node ≥ 22.18, git ≥ 2.38 (for `git merge-tree --write-tree`), and a configured pi (`pi` in PATH; another command with `--pi <command>` or `PI_FAB_PI`).
 
 ```bash
-cd pi-board
+cd pi-fab
 npm install
-node bin/pi-board.ts --demo            # simulated runs, no pi, no tokens
-node bin/pi-board.ts init ~/my-repo    # example workflows to .board/workflows, template .board/check.sh
-node bin/pi-board.ts ~/my-repo         # open the board for a repo
+node bin/pi-fab.ts --demo            # simulated runs, no pi, no tokens
+node bin/pi-fab.ts init ~/my-repo    # example workflows to .board/workflows, template .board/check.sh
+node bin/pi-fab.ts ~/my-repo         # open the board for a repo
 ```
 
 Or let a script set up a repo, new with a project skeleton or existing (only `.board/` is added and committed):
@@ -33,7 +33,7 @@ scripts/new-repo.sh ~/calc --python --description "Calculator CLI"   # or --node
 scripts/new-repo.sh ~/my-repo                                         # existing repo, clean working tree
 ```
 
-It checks Node and git, installs pi-board's dependencies if needed, runs `pi-board init`, commits, and prints how to start the board and pi with the [board extension](#control-from-pi).
+It checks Node and git, installs pi-fab's dependencies if needed, runs `pi-fab init`, commits, and prints how to start the board and pi with the [board extension](#control-from-pi).
 
 Requirements in the repo:
 
@@ -43,7 +43,7 @@ Requirements in the repo:
 
 ### pi packages
 
-pi-board itself needs no pi extension, only a pi with at least one usable model. Its own extension lets pi control running boards, see [Control from pi](#control-from-pi). For the example workflows these packages are useful (all user-wide; `pi list` shows what is installed):
+pi-fab itself needs no pi extension, only a pi with at least one usable model. Its own extension lets pi control running boards, see [Control from pi](#control-from-pi). For the example workflows these packages are useful (all user-wide; `pi list` shows what is installed):
 
 | Package | Install | Purpose | Required? |
 |---|---|---|---|
@@ -53,15 +53,15 @@ pi-board itself needs no pi extension, only a pi with at least one usable model.
 
 The default model and thinking level live in `~/.pi/agent/settings.json` (`defaultProvider`, `defaultModel`, `defaultThinkingLevel`), see [Models](#models). If a workflow restricts `pi.extensions`, the provider and subagent extensions must be in the list.
 
-Only one pi-board instance runs per repo (lock `.board/lock`); within it, any number of runs can run in parallel. For continuous operation or access from another machine, start pi-board in a herdr pane.
+Only one pi-fab instance runs per repo (lock `.board/lock`); within it, any number of runs can run in parallel. For continuous operation or access from another machine, start pi-fab in a herdr pane.
 
 ### Where the worktrees live
 
-By default each run gets a worktree next to the repo (`../<repo>-run-<id>`). To keep the parent directory clean, choose another directory with `--worktrees <dir>` or the environment variable `PI_BOARD_WORKTREES` (the option wins):
+By default each run gets a worktree next to the repo (`../<repo>-run-<id>`). To keep the parent directory clean, choose another directory with `--worktrees <dir>` or the environment variable `PI_FAB_WORKTREES` (the option wins):
 
 ```bash
-node bin/pi-board.ts ~/my-repo --worktrees ~/worktrees     # ~/worktrees/my-repo-run-<id>
-PI_BOARD_WORKTREES=.worktrees node bin/pi-board.ts ~/my-repo   # inside the repo
+node bin/pi-fab.ts ~/my-repo --worktrees ~/worktrees     # ~/worktrees/my-repo-run-<id>
+PI_FAB_WORKTREES=.worktrees node bin/pi-fab.ts ~/my-repo   # inside the repo
 ```
 
 Relative paths are relative to the repo; `--worktrees=<dir>` works too. A directory inside the repo is added to the repo's `info/exclude` (for `.` the pattern `/<repo>-run-*/`), so it does not appear as untracked. The setting applies to new runs; existing runs keep their worktree.
@@ -109,7 +109,7 @@ Runs started from the same base branch may change the same files, e.g. tickets 0
 
 ### Resuming after a restart
 
-If pi-board is quit or crashes while runs are active, it offers to resume them on the next start; individually, use `r` on the card (also for runs cancelled with `x`). It continues at the interrupted node, in the same worktree, with stored visits and context:
+If pi-fab is quit or crashes while runs are active, it offers to resume them on the next start; individually, use `r` on the card (also for runs cancelled with `x`). It continues at the interrupted node, in the same worktree, with stored visits and context:
 
 | Node | Resume |
 |---|---|
@@ -124,30 +124,30 @@ Costs are shown as pi reports them. If a provider supplies no prices (e.g. Kiro 
 
 ### Status in the terminal (Herdr)
 
-pi-board reports the board as one program to terminals that support the Program Status Protocol (OSC 7501), such as the [Herdr](https://herdr.dev) desktop app, which lists it with its agents and sorts the ones that need you to the top:
+pi-fab reports the board as one program to terminals that support the Program Status Protocol (OSC 7501), such as the [Herdr](https://herdr.dev) desktop app, which lists it with its agents and sorts the ones that need you to the top:
 
 | Board | Status | Terminal title |
 |---|---|---|
-| a run waits at a gate or a question | `blocked` ("needs you"), message `Gate: <run>` | `pi-board · Gate: <run>`, with several `pi-board · <n> gates: <run>, …` |
-| a run failed during this session, as long as it stays failed: until you discard it with `d` (a failed delivery also until you retry it with `p` or merge with `m`) | `blocked`, message `Failed: <run>` (Herdr knows no error state), also while other runs are running | `pi-board · Failed: <run>`, with several `pi-board · <n> failed: <run>, …` |
-| runs are running | `working` | `pi-board · <run>` or `pi-board · <n> runs` |
-| a run succeeded and nothing else is going on | `done` (the terminal turns it into idle once you look; Herdr plays its sound) | `pi-board` |
-| nothing to do, also after runs you cancelled | `idle` | `pi-board` |
+| a run waits at a gate or a question | `blocked` ("needs you"), message `Gate: <run>` | `pi-fab · Gate: <run>`, with several `pi-fab · <n> gates: <run>, …` |
+| a run failed during this session, as long as it stays failed: until you discard it with `d` (a failed delivery also until you retry it with `p` or merge with `m`) | `blocked`, message `Failed: <run>` (Herdr knows no error state), also while other runs are running | `pi-fab · Failed: <run>`, with several `pi-fab · <n> failed: <run>, …` |
+| runs are running | `working` | `pi-fab · <run>` or `pi-fab · <n> runs` |
+| a run succeeded and nothing else is going on | `done` (the terminal turns it into idle once you look; Herdr plays its sound) | `pi-fab` |
+| nothing to do, also after runs you cancelled | `idle` | `pi-fab` |
 
-Runs that had already failed or succeeded when pi-board started are no news. The status goes only to terminals that answer the protocol's query, and is cleared when pi-board quits. `PI_PROGRAM_STATUS=0` turns the status off, `=1` forces it on; the terminal title is set either way.
+Runs that had already failed or succeeded when pi-fab started are no news. The status goes only to terminals that answer the protocol's query, and is cleared when pi-fab quits. `PI_PROGRAM_STATUS=0` turns the status off, `=1` forces it on; the terminal title is set either way.
 
 ### Control from pi
 
-A running pi-board can be read and answered from any pi session on the same machine, for example with the board in an upper pane and pi below it. The package includes a pi extension for this:
+A running pi-fab can be read and answered from any pi session on the same machine, for example with the board in an upper pane and pi below it. The package includes a pi extension for this:
 
 ```bash
-pi install ./pi-board          # once, user-wide (or: pi -e ./pi-board/extension/pi-board.ts to try it)
+pi install ./pi-fab          # once, user-wide (or: pi -e ./pi-fab/extension/pi-fab.ts to try it)
 ```
 
 | In pi | Effect |
 |---|---|
 | footer | `◆ <repo>: 2 running · 1 waiting` for the running boards |
-| notification | every new question: `pi-board <repo> #<run> waits: Accept plan? (<title>)` |
+| notification | every new question: `pi-fab <repo> #<run> waits: Accept plan? (<title>)` |
 | `/board [repo]` | one line per run of the running boards, waiting runs first with their question, then the [backlog](#backlog) (● = startable) |
 | tool `board_status` | the same for the model, with the backlog; with `run` the full context of a question (e.g. the plan), with `ticket` one ticket in full |
 | tool `board_answer` | answer a run's open question: `choice` (shortcut or option text) and/or `text` (free text, or a note along with the choice) |
@@ -157,11 +157,11 @@ Boards are named after their repo; repos with the same name get as many parent d
 
 So you can write in the chat "accept the plan of the React Router run, note: routes first" or "start the next free ticket". The model only answers gates and starts tickets you asked for, and a ticket starts only after you confirm it in pi. The answer reaches the board at once, the same as `a` on the card.
 
-Each board serves its runs on a Unix socket in `~/.pi-board/boards/` (directory `0700`, socket `0600`; another directory with `PI_BOARD_SOCKET_DIR`, off with `PI_BOARD_CONTROL=0`). The socket exists while the board runs; a socket left behind by a crash is removed by the next board or client. The pi sessions pi-board starts for its runs do not load the extension's tools.
+Each board serves its runs on a Unix socket in `~/.pi-fab/boards/` (directory `0700`, socket `0600`; another directory with `PI_FAB_SOCKET_DIR`, off with `PI_FAB_CONTROL=0`). The socket exists while the board runs; a socket left behind by a crash is removed by the next board or client. The pi sessions pi-fab starts for its runs do not load the extension's tools.
 
 ## Backlog
 
-The first column shows the repo's tickets: Markdown files in `.scratch/<feature>/issues/<NN>-<slug>.md`, as [Matt Pocock's](https://github.com/mattpocock/skills) `/to-tickets` writes them for the local tracker (`/setup-matt-pocock-skills`, "Local markdown"). pi-board reads each file's `# NN: Title`, the `Blocked by:` line (numbers or titles, `None`) and the `Status:` line, plain or bold, and counts the acceptance criteria (`- [ ]` / `- [x]`).
+The first column shows the repo's tickets: Markdown files in `.scratch/<feature>/issues/<NN>-<slug>.md`, as [Matt Pocock's](https://github.com/mattpocock/skills) `/to-tickets` writes them for the local tracker (`/setup-matt-pocock-skills`, "Local markdown"). pi-fab reads each file's `# NN: Title`, the `Blocked by:` line (numbers or titles, `None`) and the `Status:` line, plain or bold, and counts the acceptance criteria (`- [ ]` / `- [x]`).
 
 | Card | Meaning |
 |---|---|
@@ -195,7 +195,7 @@ For small tasks without a plan, `quick` or `feature` suffice (they plan themselv
 
 ## Workflows
 
-Workflows are `.fabro` or `.dot` files in `.board/workflows/`. pi-board re-reads them on every `N` (and `s` on a ticket); active runs keep their graph. The bundled examples appear in the dialog with "(example)", but only as long as the repo has no file with the same name; `pi-board init` copies them along with `prompts/` and `scripts/` into the repo, where you can adapt them. They use a subset of [Fabro's DOT language](https://docs.fabro.sh/reference/dot-language):
+Workflows are `.fabro` or `.dot` files in `.board/workflows/`. pi-fab re-reads them on every `N` (and `s` on a ticket); active runs keep their graph. The bundled examples appear in the dialog with "(example)", but only as long as the repo has no file with the same name; `pi-fab init` copies them along with `prompts/` and `scripts/` into the repo, where you can adapt them. They use a subset of [Fabro's DOT language](https://docs.fabro.sh/reference/dot-language):
 
 ```dot
 digraph Quick {
@@ -218,7 +218,7 @@ digraph Quick {
 }
 ```
 
-| Fabro | pi-board |
+| Fabro | pi-fab |
 |---|---|
 | `box` (agent) | pi with tools in the worktree |
 | `tab` (prompt) | pi with `--no-tools`, own session |
@@ -231,13 +231,13 @@ digraph Quick {
 | `output_schema="routing"` | routing JSON at the end of the response, with correction rounds; on command nodes the last JSON line of the output. If the command fails (exit ≠ 0), the JSON can still choose the edge (`preferred_next_label`, `suggested_next_ids`, `context_updates`), the outcome stays `failed` |
 | `max_visits`, `max_node_visits`, `max_retries`, `on_failure`, `retry_target`, `goal_gate`, `timeout` | as in Fabro |
 | `{{ goal }}`, `{{ inputs.X }}` | placeholders; every `inputs.X` except `task` becomes its own field in the "New Run" dialog |
-| `prompt="@file.md"`, `script="@file.sh"` | file relative to the workflow file, read in at load time; in scripts, placeholders are shell-quoted, so write them without quotes (`spec={{ inputs.spec }}`, not `"{{ inputs.spec }}"`); `pi-board check` warns about quoted ones |
-| `phase="plan"`, `"work"`, `"verify"` (pi-board) | column while the node runs: `plan` and `work` in Working, `verify` in Verify; from the first `verify` the card stays in Verify, except for `plan`. Without it: command nodes are `verify`, all others `work` |
-| `pull_request=true` on the graph (pi-board; in Fabro `[run.pull_request]` in the run config) | after a successful run, deliver it as a pull/merge request automatically; see [Pull requests](#pull-and-merge-requests) |
-| `delivery=true` on the graph (pi-board) | marks a sub-workflow as a delivery as PR/MR, like `lib/deliver-pr.fabro`; a workflow that contains one delivers itself, so `pull_request=true` does not deliver it again |
-| `update=true` on the graph (pi-board) | marks `lib/update.fabro`, the building block for `u`; see [Updating a run](#updating-a-run) |
+| `prompt="@file.md"`, `script="@file.sh"` | file relative to the workflow file, read in at load time; in scripts, placeholders are shell-quoted, so write them without quotes (`spec={{ inputs.spec }}`, not `"{{ inputs.spec }}"`); `pi-fab check` warns about quoted ones |
+| `phase="plan"`, `"work"`, `"verify"` (pi-fab) | column while the node runs: `plan` and `work` in Working, `verify` in Verify; from the first `verify` the card stays in Verify, except for `plan`. Without it: command nodes are `verify`, all others `work` |
+| `pull_request=true` on the graph (pi-fab; in Fabro `[run.pull_request]` in the run config) | after a successful run, deliver it as a pull/merge request automatically; see [Pull requests](#pull-and-merge-requests) |
+| `delivery=true` on the graph (pi-fab) | marks a sub-workflow as a delivery as PR/MR, like `lib/deliver-pr.fabro`; a workflow that contains one delivers itself, so `pull_request=true` does not deliver it again |
+| `update=true` on the graph (pi-fab) | marks `lib/update.fabro`, the building block for `u`; see [Updating a run](#updating-a-run) |
 
-Command nodes and pi see the environment variables `PI_BOARD=1`, `PI_BOARD_RUN_ID`, `PI_BOARD_TITLE`, `PI_BOARD_BRANCH` and `PI_BOARD_BASE_BRANCH`. Because pi-board commits a checkpoint after every stage, a plain `git diff` is usually empty; the changes of a run are shown by `git diff "$PI_BOARD_BASE_BRANCH"...HEAD`.
+Command nodes and pi see the environment variables `PI_FAB=1`, `PI_FAB_RUN_ID`, `PI_FAB_TITLE`, `PI_FAB_BRANCH` and `PI_FAB_BASE_BRANCH`. Because pi-fab commits a checkpoint after every stage, a plain `git diff` is usually empty; the changes of a run are shown by `git diff "$PI_FAB_BASE_BRANCH"...HEAD`.
 
 Bundled in `examples/workflows/`:
 
@@ -260,7 +260,7 @@ What the planning and implementation workflows do in detail:
 - **`create-plan-from-task`** shares prompt and check script with `create-plan`. Without a spec, nobody asks questions: the assumptions are in the plan under "Open points", read them at merge time.
 - **`implement-plan`** stops right at `toolchain` without `.board/check.sh`. `.board/build.sh` and `.board/lint.sh` are optional; without them the preflight checks are skipped. `verify` first merges in the base branch, as in Fabro (on conflicts it aborts, `fixup` resolves them), then build, lint and check. The two simplify rounds use the same prompt (Fabro's original); in Fabro they run with two different models, here adjustable via the stylesheet.
 
-You can validate a workflow with `node bin/pi-board.ts check <file>`; errors are also shown in the "New Run" dialog, which then refuses to start. What differs from Fabro or is still missing (e.g. parallel nodes) is in [docs/decisions.md](docs/decisions.md).
+You can validate a workflow with `node bin/pi-fab.ts check <file>`; errors are also shown in the "New Run" dialog, which then refuses to start. What differs from Fabro or is still missing (e.g. parallel nodes) is in [docs/decisions.md](docs/decisions.md).
 
 ### Sub-workflows
 
@@ -282,21 +282,21 @@ The child runs in the same run, worktree and branch; its stages appear as `imple
 - **succeeded** when the child reaches its exit (after its goal gates are met) or the stop condition applies
 - **failed** when a stage of the child fails without a matching edge, hits a visit limit, reaches the exit over a failed stage (e.g. `implement-plan` without `.board/check.sh`), a goal gate stays unmet (a `retry_target` at the child's start or exit means no retry) or `manager.max_cycles` is exceeded
 
-Then the parent's edges decide, e.g. `implement -> publish [condition="outcome=succeeded"]`. An edge back to the house node starts the child again. Context changes of the child stay visible to the parent. Children can be nested up to 3 levels; cycles are rejected by `pi-board check`.
+Then the parent's edges decide, e.g. `implement -> publish [condition="outcome=succeeded"]`. An edge back to the house node starts the child again. Context changes of the child stay visible to the parent. Children can be nested up to 3 levels; cycles are rejected by `pi-fab check`.
 
 ### Pull and merge requests
 
-Any run can be delivered as a pull request (GitHub) or merge request (GitLab) instead of a local merge. As in Fabro, this is not a node of the workflow graph but a step after the run (Fabro switches it on per workflow in `workflow.toml`, pi-board with `pull_request=true` or `p`): the same `quick` or `feature` run ends either with `m` or as a PR/MR. There are three ways:
+Any run can be delivered as a pull request (GitHub) or merge request (GitLab) instead of a local merge. As in Fabro, this is not a node of the workflow graph but a step after the run (Fabro switches it on per workflow in `workflow.toml`, pi-fab with `pull_request=true` or `p`): the same `quick` or `feature` run ends either with `m` or as a PR/MR. There are three ways:
 
 - **`p` on a finished run** in the Merge column, after reviewing it with `D`. Works for successful runs of any workflow
-- **`pull_request=true`** in the graph of the workflow you start: after a successful run, the delivery follows automatically, without asking. Ignored in sub-workflows and in workflows that deliver themselves (like `forge-pr`, so its "Keep local" stays local; `pi-board check` warns)
+- **`pull_request=true`** in the graph of the workflow you start: after a successful run, the delivery follows automatically, without asking. Ignored in sub-workflows and in workflows that deliver themselves (like `forge-pr`, so its "Keep local" stays local; `pi-fab check` warns)
 - **as a sub-workflow** where a workflow wants it, e.g. `forge-pr` after its push gate
 
 Not delivered, neither with `p` nor automatically: runs with versions (merge those with `m`; a PR/MR would also contain the work after the last version), runs that reached the exit after a failed stage, and runs without changes against the base branch (`pull_request=true` skips them and notes it in the log, `p` refuses them). Unlike Fabro, there is no `force` for unsuccessful runs: a run that did not succeed is resumed, fixed or discarded, not delivered. The delivery runs without the run's time budget and soft stop. Requests are opened ready for review (Fabro defaults to drafts) and without auto-merge.
 
 A workflow that delivers itself, like `forge-pr`, contains a sub-workflow marked with `graph [delivery=true]` (as `lib/deliver-pr.fabro` is, also as an inline copy); `pull_request=true` does not deliver it a second time. This is decided from the graph, not from the path a run takes: a delivery on a branch the run did not take still counts.
 
-All three run the building block `lib/deliver-pr.fabro` in the run's worktree and branch; its stages appear as `deliver/…` on the card (in `forge-pr`, `p` uses `deliver_pr/…`, because `forge-pr` has a node `deliver` of its own). The "New Run" dialog does not list it. pi-board uses `.board/workflows/lib/deliver-pr.fabro` of the repo if it exists (`pi-board init` copies it), otherwise the bundled one; without a usable file `p` says so before asking, and the dialog refuses workflows with `pull_request=true`. If the delivery fails, the run fails with the reason; fix the cause (e.g. `gh auth login`) and press `p` again, the delivery starts afresh and an open request of the branch is reused. As long as no request was opened, `m` still merges the run locally.
+All three run the building block `lib/deliver-pr.fabro` in the run's worktree and branch; its stages appear as `deliver/…` on the card (in `forge-pr`, `p` uses `deliver_pr/…`, because `forge-pr` has a node `deliver` of its own). The "New Run" dialog does not list it. pi-fab uses `.board/workflows/lib/deliver-pr.fabro` of the repo if it exists (`pi-fab init` copies it), otherwise the bundled one; without a usable file `p` says so before asking, and the dialog refuses workflows with `pull_request=true`. If the delivery fails, the run fails with the reason; fix the cause (e.g. `gh auth login`) and press `p` again, the delivery starts afresh and an open request of the branch is reused. As long as no request was opened, `m` still merges the run locally.
 
 `forge-pr` plans first and implements the plan:
 
@@ -310,9 +310,9 @@ What `deliver-pr` does:
 5. `pr`: pushes `run/<id>` to `origin` and opens the request against the base branch (title = run title, body = the run's `plan.md` if there is one); an open request of the branch is reused
 6. `ci`: waits for the checks (GitHub) or the pipeline (GitLab), at most 60 minutes; red → `fix_ci` reads the logs, fixes, and it goes back to `pr`. Only a red CI goes to `fix_ci` (`ci-wait.sh` sets the label `ci_red`, edge `condition="preferred_label=ci_red"`); a missing or logged-out `gh`/`glab`, an API error or the 60-minute timeout end the run with their `FAIL:` line (on GitHub, when `gh pr checks --watch` fails, the script reads the checks again and labels only failed or canceled checks as `ci_red`). The PR/MR stays open
 
-Prerequisites: `origin` points to GitHub or GitLab (detected from the URL; for self-hosted instances set `PI_BOARD_FORGE=github` or `gitlab` in the environment of pi-board), and `gh` or `glab` is installed and logged in (`gh auth login`, `glab auth login`). pi-board itself handles no tokens and pushes only after the gate. A missing or logged-out CLI fails the step with a `FAIL:` line, and so do API errors once their retries are used up (`PI_BOARD_CI_RETRIES`, see below); only a branch without any CI (nothing shows up within about a minute) counts as green, as do GitLab pipelines that are skipped or wait for a manual job.
+Prerequisites: `origin` points to GitHub or GitLab (detected from the URL; for self-hosted instances set `PI_FAB_FORGE=github` or `gitlab` in the environment of pi-fab), and `gh` or `glab` is installed and logged in (`gh auth login`, `glab auth login`). pi-fab itself handles no tokens and pushes only after the gate. A missing or logged-out CLI fails the step with a `FAIL:` line, and so do API errors once their retries are used up (`PI_FAB_CI_RETRIES`, see below); only a branch without any CI (nothing shows up within about a minute) counts as green, as do GitLab pipelines that are skipped or wait for a manual job.
 
-Further environment variables of pi-board for the scripts: `PR_TITLE` (title of the request instead of the run title), `PI_BOARD_CI_POLL` (seconds between CI polls, default 15), `PI_BOARD_CI_APPEAR` (polls of 5 s to wait for CI to show up, default 12), `PI_BOARD_CI_RETRIES` (retries after a read error of the GitHub/GitLab API, e.g. "GraphQL: Something went wrong", default 3) and `PI_BOARD_CI_RETRY_WAIT` (seconds between them, default 10). When the run is finished, the card shows `✓ PR <url>`; `m` is blocked, merge the request on GitHub/GitLab and remove the run with `d`. The scripts are in `examples/workflows/scripts/forge/` and can be used in your own workflows: a command node with `output_schema="routing"` that sets `pr_url` in the context is all the card needs. GitLab support is tested against a fake `glab` only.
+Further environment variables of pi-fab for the scripts: `PR_TITLE` (title of the request instead of the run title), `PI_FAB_CI_POLL` (seconds between CI polls, default 15), `PI_FAB_CI_APPEAR` (polls of 5 s to wait for CI to show up, default 12), `PI_FAB_CI_RETRIES` (retries after a read error of the GitHub/GitLab API, e.g. "GraphQL: Something went wrong", default 3) and `PI_FAB_CI_RETRY_WAIT` (seconds between them, default 10). When the run is finished, the card shows `✓ PR <url>`; `m` is blocked, merge the request on GitHub/GitLab and remove the run with `d`. The scripts are in `examples/workflows/scripts/forge/` and can be used in your own workflows: a command node with `output_schema="routing"` that sets `pr_url` in the context is all the card needs. GitLab support is tested against a fake `glab` only.
 
 ### Checks
 
@@ -321,18 +321,18 @@ The example workflows check with `.board/check.sh` in the run's worktree (via `s
 Convention for `check.sh`:
 
 - exit code non-zero if build or tests fail
-- also an error if **no tests are found**, unless `PI_BOARD_ALLOW_NO_TESTS=1` is set; `create-plan` sets it to check new checks on the still-empty state. Note: `python3 -m unittest` and pytest exit with code 5 when there are no tests
+- also an error if **no tests are found**, unless `PI_FAB_ALLOW_NO_TESTS=1` is set; `create-plan` sets it to check new checks on the still-empty state. Note: `python3 -m unittest` and pytest exit with code 5 when there are no tests
 
 This is how the file is created:
 
-- `pi-board init` creates a template matching the detected stack (Node, Python with uv, Python, Rust, Go); an existing `check.sh` is left untouched
+- `pi-fab init` creates a template matching the detected stack (Node, Python with uv, Python, Rust, Go); an existing `check.sh` is left untouched
 - `create-plan` and `create-plan-from-task` create it together with the plan if it is missing, plus `build.sh` and, if a linter runs (also via `uvx`/`npx`), `lint.sh`. This helps with an empty repo where there is nothing to detect yet. Check before merging with `D`: the agent writes the yardstick for the implementation here
 
 The agent nodes should not modify `check.sh` afterwards. This is not enforced, so watch for it in the diff before merging.
 
 ### Versions and time budget
 
-For "ship a small v1 early, then improve version by version" (a pi-board extension, not a Fabro standard):
+For "ship a small v1 early, then improve version by version" (a pi-fab extension, not a Fabro standard):
 
 | Attribute | Where | Effect |
 |---|---|---|
@@ -360,7 +360,7 @@ graph [goal="{{ inputs.task }}", max_node_visits=4,
 Selectors: `*` < shape (`box`, `tab`) < `.class` (also from subgraph labels, `"Implementation"` → `.implementation`) < `#node-id`. Models always with a provider prefix; available ones are shown by `pi --list-models`.
 
 - Nodes in the same thread keep the model of the first node; a different model needs its own session.
-- `implement-plan` sets `reasoning_effort="xhigh"` or `"max"` on its nodes, as in Fabro; this wins over stylesheet and default. For a different level, copy the file into the repo with `pi-board init` and change it there. High levels make runs noticeably slower and more expensive.
+- `implement-plan` sets `reasoning_effort="xhigh"` or `"max"` on its nodes, as in Fabro; this wins over stylesheet and default. For a different level, copy the file into the repo with `pi-fab init` and change it there. High levels make runs noticeably slower and more expensive.
 
 ### pi resources per run or node
 
@@ -393,13 +393,13 @@ Paths are relative to the worktree, i.e. to the repo. In a thread, nodes share o
 | `.board/sessions/<id>/` | pi sessions of the runs (with subagent results) | no |
 | `.board/lock` | lock of the running instance | no |
 | `../<repo>-run-<id>/` | worktree of a run, branch `run/<id>`; elsewhere with `--worktrees` (see [Where the worktrees live](#where-the-worktrees-live)) | own branch |
-| `~/.pi-board/boards/<repo>-<hash>.sock` | control socket of the running board, for the [pi extension](#control-from-pi) (outside the repo) | – |
+| `~/.pi-fab/boards/<repo>-<hash>.sock` | control socket of the running board, for the [pi extension](#control-from-pi) (outside the repo) | – |
 
-pi-board excludes the local entries (`runs/`, `sessions/`, `lock`, `lock.takeover` and a worktree directory inside the repo) via `.git/info/exclude`; the repo's `.gitignore` stays unchanged.
+pi-fab excludes the local entries (`runs/`, `sessions/`, `lock`, `lock.takeover` and a worktree directory inside the repo) via `.git/info/exclude`; the repo's `.gitignore` stays unchanged.
 
 ## Architecture
 
-![pi-board architecture](docs/architecture.svg)
+![pi-fab architecture](docs/architecture.svg)
 
 The RunManager loads the workflow, creates the worktree and starts a `WorkflowRunner` per run. The TUI and the control socket (`src/control/`, client: the pi extension in `extension/`) both act on the same RunManager, which also reads the backlog (`src/board/backlog.ts`). The runner does not know `src/exec/`. It works only against the `Executors` interface from `engine/types.ts`, which the RunManager passes in: normally `createLocalExecutors` (pi over RPC, shell, git), in demo mode simulated executors from `src/demo.ts`.
 
@@ -423,7 +423,7 @@ node scripts/e2e.ts         # quick workflow with real pi in a throwaway repo
 | `src/tui/` | board, detail, watch, diff, ticket view, dialogs, Markdown, scroll keys |
 | `src/control/` | control socket: protocol, server (in the board process), client |
 | `extension/` | pi extension: `board_status`, `board_answer`, `board_start_ticket`, `/board`, footer and notifications |
-| `scripts/new-repo.sh` | set up a new or existing repo for pi-board (see [Quick start](#quick-start)) |
+| `scripts/new-repo.sh` | set up a new or existing repo for pi-fab (see [Quick start](#quick-start)) |
 | `examples/workflows/` | example workflows, `prompts/`, `scripts/` and the building blocks `lib/deliver-pr.fabro` (delivery) and `lib/update.fabro` (update with the base) |
 | `docs/` | `decisions.md` (deviations from Fabro), `ideas.md` (ideas without order), `architecture.svg` |
 

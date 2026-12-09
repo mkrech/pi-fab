@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import extension from "../extension/pi-board.ts";
+import extension from "../extension/pi-fab.ts";
 import { RunManager } from "../src/board/manager.ts";
 import { socketPath } from "../src/control/protocol.ts";
 import { type ControlServer, startControlServer } from "../src/control/server.ts";
@@ -14,11 +14,11 @@ interface Tool {
   execute(id: string, params: Record<string, unknown>): Promise<{ content: { type: string; text: string }[] }>;
 }
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-ext-")));
+const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-ext-")));
 const sockets = join(root, "sockets");
 const servers: ControlServer[] = [];
 const tools: Record<string, Tool> = {};
-const savedSocketDir = process.env.PI_BOARD_SOCKET_DIR;
+const savedSocketDir = process.env.PI_FAB_SOCKET_DIR;
 
 /** A board for repo <root>/<dir>/app with one finished run of the given id (loaded from .board/runs) */
 async function board(dir: string, runId: string, title: string): Promise<void> {
@@ -53,7 +53,7 @@ async function board(dir: string, runId: string, title: string): Promise<void> {
 }
 
 before(async () => {
-  process.env.PI_BOARD_SOCKET_DIR = sockets;
+  process.env.PI_FAB_SOCKET_DIR = sockets;
   const pi = {
     on() {},
     registerCommand() {},
@@ -68,8 +68,8 @@ before(async () => {
 
 after(async () => {
   for (const s of servers) await s.close();
-  if (savedSocketDir === undefined) delete process.env.PI_BOARD_SOCKET_DIR;
-  else process.env.PI_BOARD_SOCKET_DIR = savedSocketDir;
+  if (savedSocketDir === undefined) delete process.env.PI_FAB_SOCKET_DIR;
+  else process.env.PI_FAB_SOCKET_DIR = savedSocketDir;
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -78,8 +78,8 @@ const text = async (tool: string, params: Record<string, unknown>) => (await too
 describe("pi extension", () => {
   it("names repos with the same name by their parent directory", async () => {
     const out = await text("board_status", {});
-    assert.match(out, /pi-board work\/app · /);
-    assert.match(out, /pi-board private\/app · /);
+    assert.match(out, /pi-fab work\/app · /);
+    assert.match(out, /pi-fab private\/app · /);
   });
 
   it("narrows board_status to the board named", async () => {
@@ -97,6 +97,6 @@ describe("pi extension", () => {
   });
 
   it("names the running boards when board matches none", async () => {
-    await assert.rejects(text("board_answer", { run: "abc123", choice: "A", board: "nope" }), /No running pi-board matches "nope"\. Running: .*work\/app/);
+    await assert.rejects(text("board_answer", { run: "abc123", choice: "A", board: "nope" }), /No running pi-fab matches "nope"\. Running: .*work\/app/);
   });
 });

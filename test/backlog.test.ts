@@ -20,7 +20,7 @@ function ticket(n: string, title: string, blockedBy: string, status = "ready-for
 }
 
 function repo(files: Record<string, string>, options: { commit?: boolean } = {}): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-backlog-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-backlog-")));
   roots.push(root);
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
   git("init", "-q", "-b", "main");

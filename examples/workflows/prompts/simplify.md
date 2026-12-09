@@ -1,6 +1,6 @@
 <!-- Adopted from Fabro (.fabro/workflows/implement-plan/prompts/simplify.md, https://github.com/fabro-sh/fabro).
      Changed: ${AGENT_TOOL_NAME} replaced by the `subagent` tool from pi-subagents, foreground and fallback added;
-     phase 1 diffs against the base instead of `git diff` (pi-board commits a checkpoint after every stage). -->
+     phase 1 diffs against the base instead of `git diff` (pi-fab commits a checkpoint after every stage). -->
 
 # Simplify: Code Review and Cleanup
 
@@ -8,7 +8,7 @@ Review all changed files for reuse, quality, and efficiency. Fix any issues foun
 
 ## Phase 1: Identify Changes
 
-Run `git diff "$PI_BOARD_BASE_BRANCH"...HEAD` to see everything this branch changed, plus `git diff HEAD` for changes not committed yet. pi-board commits a checkpoint after every stage, so a plain `git diff` is usually empty. Read the changed files in full, not just the hunks.
+Run `git diff "$PI_FAB_BASE_BRANCH"...HEAD` to see everything this branch changed, plus `git diff HEAD` for changes not committed yet. pi-fab commits a checkpoint after every stage, so a plain `git diff` is usually empty. Read the changed files in full, not just the hunks.
 
 ## Phase 2: Launch Three Review Agents in Parallel
 

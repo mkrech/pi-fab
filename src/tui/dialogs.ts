@@ -347,7 +347,7 @@ export class NewRunDialog implements Dialog {
     const label = (i: number, text: string) => (i === this.field ? c.white(fit(text, labelW)) : c.gray(fit(text, labelW)));
 
     if (!info) {
-      lines.push(c.red("No workflows found."), c.gray("Create .fabro files in .board/workflows/ or use `pi-board init`."));
+      lines.push(c.red("No workflows found."), c.gray("Create .fabro files in .board/workflows/ or use `pi-fab init`."));
     } else {
       const source = info.bundled ? c.darkGray(" (example)") : "";
       const wfText = `${c.gray("◀")} ${c.bold(c.white(info.name))}${source} ${c.gray("▶")}  ${c.darkGray(`${this.wfIndex + 1}/${this.workflows.length}`)}`;

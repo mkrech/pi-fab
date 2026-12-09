@@ -6,30 +6,30 @@ Done since they were collected: the board's state reachable from pi over a Unix 
 
 Fabro describes its model as a *dark software factory*: humans define specs, gates and verification, the factory handles the rest. The following stages – server, environments and sandboxes – are steps toward that: away from the local process of the TUI, toward runs that keep running unattended and isolated.
 
-## pi-board as a server
+## pi-fab as a server
 
-Today the runs live in the process of the TUI: if you quit pi-board, the pi processes end too.
+Today the runs live in the process of the TUI: if you quit pi-fab, the pi processes end too.
 
 ### Stopgap (without code changes)
 
-Run pi-board in a herdr pane. The pane processes belong to the herdr server, not the terminal window; runs therefore keep running when the herdr UI is closed, and are back on the next `herdr`.
+Run pi-fab in a herdr pane. The pane processes belong to the herdr server, not the terminal window; runs therefore keep running when the herdr UI is closed, and are back on the next `herdr`.
 
 Simple: open a tab or pane in herdr and start it there:
 
 ```bash
-node bin/pi-board.ts ~/projects/_work/code/demos/calculator-test
+node bin/pi-fab.ts ~/projects/_work/code/demos/calculator-test
 ```
 
 Via the CLI from within a herdr pane (pane to the right, focus stays):
 
 ```bash
 herdr pane split --current --direction right --cwd "$PWD" --no-focus   # returns .result.pane.pane_id
-herdr pane run <pane-id> "node bin/pi-board.ts ~/projects/_work/code/demos/calculator-test"
+herdr pane run <pane-id> "node bin/pi-fab.ts ~/projects/_work/code/demos/calculator-test"
 ```
 
 Advantages over tmux:
 
-- pi-board stands next to pi, pier and the other agent panes in the same workspace
+- pi-fab stands next to pi, pier and the other agent panes in the same workspace
 - reachable on another machine via a saved SSH profile (`herdr --machine <profile> …`)
 - `herdr pane read <pane-id>` can read out the board content, e.g. for scripts or an agent
 
@@ -39,13 +39,13 @@ Limits: the board is still a single TUI; multiple independent clients or a web v
 
 ### Idea: herdr as server, operate the board from the client
 
-Without code changes to pi-board: herdr runs as a server on a machine with repos, git, pi and provider login; pi-board runs there in a pane. A herdr client connects from the laptop via a saved SSH profile.
+Without code changes to pi-fab: herdr runs as a server on a machine with repos, git, pi and provider login; pi-fab runs there in a pane. A herdr client connects from the laptop via a saved SSH profile.
 
 ```
 Computer A (server)                        Laptop (client)
 ┌──────────────────────────────┐   SSH    ┌──────────────────┐
 │ herdr server                 │ ◄──────► │ herdr client     │
-│  └ Pane: pi-board            │          │  (SSH profile)   │
+│  └ Pane: pi-fab            │          │  (SSH profile)   │
 │      └ pi + worktrees        │          └──────────────────┘
 │ Repos, git, pi + login       │
 └──────────────────────────────┘
@@ -61,30 +61,30 @@ Advantages:
 Limits:
 
 - screen access only: no web view, no notifications for open gates, no board across multiple repos
-- still only one pi-board per repo (multiple herdr clients on the same pane are fine)
+- still only one pi-fab per repo (multiple herdr clients on the same pane are fine)
 - the herdr server must run on A, compatible herdr versions on both sides; setup per `herdr machine --help` (not yet tested)
 - machine A must be approved for internal repos
 
 So this is the way for now; the own daemon below only pays off for a web view, notifications or multiple repos.
 
-### Idea: show pi-board as an agent in herdr
+### Idea: show pi-fab as an agent in herdr
 
-Observation: if pi-board runs in a herdr pane, it does not appear (or only flickers as "pi · idle") in herdr's agent list, even though runs are working. Suspected cause: `node bin/pi-board.ts` runs in the pane, not an agent recognized by herdr; the pi processes of the runs are background child processes on pipes (RPC), without their own UI, and are opened and closed per stage. herdr's detection has not been checked.
+Observation: if pi-fab runs in a herdr pane, it does not appear (or only flickers as "pi · idle") in herdr's agent list, even though runs are working. Suspected cause: `node bin/pi-fab.ts` runs in the pane, not an agent recognized by herdr; the pi processes of the runs are background child processes on pipes (RPC), without their own UI, and are opened and closed per stage. herdr's detection has not been checked.
 
 Checked (herdr 0.9.5, [integration docs](https://github.com/herdrdev/herdr/blob/master/docs/versions/0.8.0/website/src/content/docs/integrations.mdx)): herdr explicitly supports custom agents ("Integrate your own agent") without them having to be built into herdr. A process in the pane inherits `HERDR_ENV`, `HERDR_PANE_ID`, `HERDR_BIN_PATH` and `HERDR_SOCKET_PATH` and reports its state itself:
 
 ```bash
-"$HERDR_BIN_PATH" pane report-agent "$HERDR_PANE_ID" --source custom:pi-board --agent pi-board \
+"$HERDR_BIN_PATH" pane report-agent "$HERDR_PANE_ID" --source custom:pi-fab --agent pi-fab \
   --state working|idle|blocked [--message "…"] [--seq N]
-"$HERDR_BIN_PATH" pane report-metadata "$HERDR_PANE_ID" --source custom:pi-board --agent pi-board \
-  --title "pi-board · calculator-test" --token summary="2 running · 1 waiting"
-"$HERDR_BIN_PATH" pane release-agent "$HERDR_PANE_ID" --source custom:pi-board --agent pi-board   # on exit
+"$HERDR_BIN_PATH" pane report-metadata "$HERDR_PANE_ID" --source custom:pi-fab --agent pi-fab \
+  --title "pi-fab · calculator-test" --token summary="2 running · 1 waiting"
+"$HERDR_BIN_PATH" pane release-agent "$HERDR_PANE_ID" --source custom:pi-fab --agent pi-fab   # on exit
 "$HERDR_BIN_PATH" notification show "Gate open" --body "Accept plan?" --sound request
 ```
 
-It also works directly via the socket (`pane.report_agent`, `pane.report_agent_session`, `pane.release_agent`). This makes pi-board itself the status source of the pane, like the integrations of OMP, OpenCode or Kimi.
+It also works directly via the socket (`pane.report_agent`, `pane.report_agent_session`, `pane.release_agent`). This makes pi-fab itself the status source of the pane, like the integrations of OMP, OpenCode or Kimi.
 
-Implementation in pi-board (small, one module `src/board/herdr.ts`):
+Implementation in pi-fab (small, one module `src/board/herdr.ts`):
 
 - [ ] only active when `HERDR_ENV=1` and the variables are set; otherwise no-op, errors never fatal
 - [ ] derive state from all runs: a gate or pi dialog open → `blocked` with `--message` (run and question); otherwise a run working → `working`; otherwise `idle`
@@ -92,20 +92,20 @@ Implementation in pi-board (small, one module `src/board/herdr.ts`):
 - [ ] `report-metadata`: title with repo, token `summary` with "n running · n waiting"
 - [ ] notification on a newly opened gate and on a finished run (`--sound request` or `done`), switchable
 - [ ] `release-agent` on exit
-- [ ] start child processes (pi, checks) without `HERDR_*` variables: otherwise a later-installed herdr-pi integration (`herdr integration install pi`) would report the same pane as its own agent in every run-pi and overwrite pi-board's status
+- [ ] start child processes (pi, checks) without `HERDR_*` variables: otherwise a later-installed herdr-pi integration (`herdr integration install pi`) would report the same pane as its own agent in every run-pi and overwrite pi-fab's status
 - [ ] check with `herdr agent list`, `herdr agent get "$HERDR_PANE_ID"`, `herdr agent explain <pane> --json` (full status authority shows there)
 
 Your state: `herdr integration status` reports the pi integration as not installed; Claude Code and Copilot are "outdated".
 
-Fallback without herdr: set the window title via OSC, e.g. `pi-board · 1 running · 1 waiting`.
+Fallback without herdr: set the window title via OSC, e.g. `pi-fab · 1 running · 1 waiting`.
 
 ### Idea: daemon and TUI as client
 
 | Part | Task |
 |---|---|
-| `pi-board serve` | RunManager, runner, pi processes and state. Runs permanently, per repo or for several repos |
+| `pi-fab serve` | RunManager, runner, pi processes and state. Runs permanently, per repo or for several repos |
 | local API | Unix socket or HTTP on `127.0.0.1`, events via SSE or WebSocket |
-| `pi-board` (TUI) | only connects and displays |
+| `pi-fab` (TUI) | only connects and displays |
 
 Benefits:
 
@@ -127,7 +127,7 @@ Security:
 Findings from a closer look (thought experiment, nothing built):
 
 - the TUI already talks to the rest only through `RunManager` (about 20 methods plus `subscribe`); a `RemoteRunManager` with the same interface would leave views and dialogs almost unchanged
-- protocol: JSON-RPC, one JSON message per line on a Unix socket (e.g. `.board/sock`), as pi-board already talks to pi (`src/exec/pi-rpc.ts`); requests are the manager methods, plus an event stream of state changes and log lines for the watch view
+- protocol: JSON-RPC, one JSON message per line on a Unix socket (e.g. `.board/sock`), as pi-fab already talks to pi (`src/exec/pi-rpc.ts`); requests are the manager methods, plus an event stream of state changes and log lines for the watch view
 - today `shutdown()` cancels running runs and marks them interrupted; they can be resumed, but the running pi session is gone. This is the main gain of a daemon
 - `get()` returns the runner object, not only data; the client interface must become pure data
 - new work besides the transport: starting the daemon on demand, detecting a stale socket after a crash, a protocol version check between client and server, errors sent back over the wire
@@ -145,10 +145,10 @@ If a Herdr mod is built (see [Workflow graph](#workflow-graph)), build the daemo
 
 Seeing a workflow as a picture: to understand and write workflows, and live during a run (which nodes are done, running, waiting, failed; sub-workflows as frames; visit counts like `verify ×2`).
 
-### Step 1: `pi-board graph`
+### Step 1: `pi-fab graph`
 
-- `pi-board graph <workflow>` prints the expanded workflow as DOT: sub-workflows as `subgraph cluster_<house>`, node IDs as in the run file. Viewable with Graphviz, e.g. `pi-board graph wf.fabro | dot -Tpng | kitten icat` in Ghostty or Kitty
-- `pi-board graph --json` computes the layout itself and prints nodes with positions, edges and frames. pi-board's workflows are simple: a top-down chain ranked by depth (back edges ignored), loop nodes like `fixup` or `fix_ci` in a side column, back edges as arcs at the edge, sub-workflows as frames around their rows. About 100 to 150 lines, no dependency, deterministic and testable. Limit: many parallel branches that join again (crossing minimization is what Graphviz does better); check how branched `bugfix` and `create-plan` are
+- `pi-fab graph <workflow>` prints the expanded workflow as DOT: sub-workflows as `subgraph cluster_<house>`, node IDs as in the run file. Viewable with Graphviz, e.g. `pi-fab graph wf.fabro | dot -Tpng | kitten icat` in Ghostty or Kitty
+- `pi-fab graph --json` computes the layout itself and prints nodes with positions, edges and frames. pi-fab's workflows are simple: a top-down chain ranked by depth (back edges ignored), loop nodes like `fixup` or `fix_ci` in a side column, back edges as arcs at the edge, sub-workflows as frames around their rows. About 100 to 150 lines, no dependency, deterministic and testable. Limit: many parallel branches that join again (crossing minimization is what Graphviz does better); check how branched `bugfix` and `create-plan` are
 - about 50 lines for DOT, plus the layout for `--json`
 
 ### Step 2: live view as a Herdr mod
@@ -156,13 +156,13 @@ Seeing a workflow as a picture: to understand and write workflows, and live duri
 Herdr-app mods are panels beside the terminals, written in JavaScript with gpui-kit and drawn natively (no web view). [herdr-powertools](https://github.com/stefanoginella/herdr-powertools) draws a Git graph with the same building blocks a workflow graph needs:
 
 - boxes as absolutely positioned `div()`s, edges with `PathBuilder` (lines, Bézier curves) and `window.paint_path`
-- `watchFolder(".board/runs")` in a loop for live updates, `exec` to run `pi-board graph --json` once per workflow, `theme()` for colors that follow the Herdr theme
+- `watchFolder(".board/runs")` in a loop for live updates, `exec` to run `pi-fab graph --json` once per workflow, `theme()` for colors that follow the Herdr theme
 
-Sketch: `mod.json` with `"place": "right"`; `main.js` reads the newest run file, takes the layout from `pi-board graph --json` and colors nodes by status (done, running, waiting, failed, not reached), highlights the last taken edge and draws sub-workflows as frames. The layout lives in pi-board (TypeScript, tested), the mod only draws. Unverified: how text goes into a `div`, the exact `exec` result and `cubic_bezier_to` argument order, scaling to the panel width; check with `herdr-app check` and the type files `gpui-kit.d.ts` and `herdr.d.ts`.
+Sketch: `mod.json` with `"place": "right"`; `main.js` reads the newest run file, takes the layout from `pi-fab graph --json` and colors nodes by status (done, running, waiting, failed, not reached), highlights the last taken edge and draws sub-workflows as frames. The layout lives in pi-fab (TypeScript, tested), the mod only draws. Unverified: how text goes into a `div`, the exact `exec` result and `cubic_bezier_to` argument order, scaling to the panel width; check with `herdr-app check` and the type files `gpui-kit.d.ts` and `herdr.d.ts`.
 
 ### Alternatives considered
 
-- **Browser page** (`pi-board graph --live`, `node:http` plus SSE, Graphviz layout once, only colors change): clickable nodes and one tab per run, but a server of its own and a separate window
+- **Browser page** (`pi-fab graph --live`, `node:http` plus SSE, Graphviz layout once, only colors change): clickable nodes and one tab per run, but a server of its own and a separate window
 - **Image in the TUI** via the Kitty graphics protocol (Ghostty, Kitty, WezTerm) or iTerm2: pi-tui already has an `Image` component with protocol detection. Kitty accepts only PNG and raw pixels, not SVG, so Graphviz (`dot -Tpng`) is required; image lines cannot sit inside the framed boxes of the views and need a full-screen view of their own; only one run at a time
 - **Not chosen for now:** the detail view already shows the same information as a list. A graph mainly helps when writing and understanding workflows, less while watching a run
 
@@ -182,17 +182,17 @@ Fabro separates **environment** (named configuration: provider, image, resources
 
 Important principle: if a provider cannot enforce a network rule, the run aborts with an error instead of starting unprotected. Secrets are injected only shortly before the start and not stored.
 
-### Idea for pi-board
+### Idea for pi-fab
 
 Environment per repo or workflow, e.g. `.board/environments.toml` or as a graph attribute:
 
 | Environment | Implementation | Limit |
 |---|---|---|
 | `local` | as today | none |
-| `vm` | pi-board and runs run in their own VM (Lima, Tart, UTM), access via herdr | VM against the host, runs among each other only via worktree |
+| `vm` | pi-fab and runs run in their own VM (Lima, Tart, UTM), access via herdr | VM against the host, runs among each other only via worktree |
 | `box` | one microVM per run; worktree mounted or cloned; `pi --mode rpc` and checks via `exec` | own kernel per run |
 
-For `box`, pi-board only needs a wrapper for the pi command (`--pi`) and one for command nodes (`runShell`), as long as the wrapper passes stdin/stdout through for RPC. git (commit, merge, push) stays on the host, so no SSH keys in the sandbox.
+For `box`, pi-fab only needs a wrapper for the pi command (`--pi`) and one for command nodes (`runShell`), as long as the wrapper passes stdin/stdout through for RPC. git (commit, merge, push) stays on the host, so no SSH keys in the sandbox.
 
 ### Evaluated options
 
@@ -267,7 +267,7 @@ First step: a manual test whether the installed versions offer `acp` and which m
 A pi skill that safely changes or creates workflow graphs:
 
 ```
-/skill:pi-board-workflow In the feature workflow, insert a research stage before the plan
+/skill:pi-fab-workflow In the feature workflow, insert a research stage before the plan
 ```
 
 Flow the skill prescribes:
@@ -279,7 +279,7 @@ Flow the skill prescribes:
    start → research → plan → [Accept plan?] ─A→ implement → checks ⇄ fix → review → exit
                                             └R→ plan
    ```
-4. Change the file, run `pi-board check`, fix errors until green
+4. Change the file, run `pi-fab check`, fix errors until green
 5. Show the diff, commit only after asking
 
 Knowledge in the skill (references to `README.md` and `docs/decisions.md`):
@@ -288,13 +288,13 @@ Knowledge in the skill (references to `README.md` and `docs/decisions.md`):
 - conventions: exactly one start and exit, `thread_id` only with `fidelity="full"`, fix loops with `max_node_visits`, gate labels with shorthand (`[A]`), checks via `.board/check.sh`
 - limits: active runs keep their graph; files a run needs in the worktree must be committed
 
-Location in the pi-board repo, detected by pi without a manifest:
+Location in the pi-fab repo, detected by pi without a manifest:
 
 ```
-pi-board/skills/pi-board-workflow/SKILL.md
+pi-fab/skills/pi-fab-workflow/SKILL.md
 ```
 
-Install then with `pi install ./pi-board`.
+Install then with `pi install ./pi-fab`.
 
 Extensions:
 

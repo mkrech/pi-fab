@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import extension from "../extension/pi-board.ts";
+import extension from "../extension/pi-fab.ts";
 import { Backlog } from "../src/board/backlog.ts";
 import { RunManager } from "../src/board/manager.ts";
 import { BoardClient } from "../src/control/client.ts";
@@ -23,12 +23,12 @@ interface Tool {
   execute(id: string, params: Record<string, unknown>, signal: undefined, onUpdate: undefined, ctx: Ctx): Promise<{ content: { type: string; text: string }[] }>;
 }
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-ctl-backlog-")));
+const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-ctl-backlog-")));
 const sockets = join(root, "sockets");
 const servers: ControlServer[] = [];
 const managers: RunManager[] = [];
 const tools: Record<string, Tool> = {};
-const savedSocketDir = process.env.PI_BOARD_SOCKET_DIR;
+const savedSocketDir = process.env.PI_FAB_SOCKET_DIR;
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 const ticket = (n: string, title: string, blockedBy: string, status = "ready-for-agent") =>
@@ -78,7 +78,7 @@ let work: Awaited<ReturnType<typeof board>>;
 let other: Awaited<ReturnType<typeof board>>;
 
 before(async () => {
-  process.env.PI_BOARD_SOCKET_DIR = sockets;
+  process.env.PI_FAB_SOCKET_DIR = sockets;
   extension({ on() {}, registerCommand() {}, registerTool: (t: Tool & { name: string }) => (tools[t.name] = t) } as never);
   work = await board("work", CALC);
   other = await board("private", { ".scratch/web/issues/01-page.md": ticket("01", "Page", "None") });
@@ -87,8 +87,8 @@ before(async () => {
 after(async () => {
   for (const m of managers) await m.shutdown();
   for (const s of servers) await s.close();
-  if (savedSocketDir === undefined) delete process.env.PI_BOARD_SOCKET_DIR;
-  else process.env.PI_BOARD_SOCKET_DIR = savedSocketDir;
+  if (savedSocketDir === undefined) delete process.env.PI_FAB_SOCKET_DIR;
+  else process.env.PI_FAB_SOCKET_DIR = savedSocketDir;
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -137,14 +137,14 @@ describe("backlog over the control socket", () => {
 describe("pi extension with the backlog", () => {
   it("board_status shows the backlog of each board", async () => {
     const out = await call("board_status", {});
-    assert.match(out, /pi-board work\/app[\s\S]*Backlog:[\s\S]*ticket calc\/01 Add \(ready-for-agent, startable\)/);
+    assert.match(out, /pi-fab work\/app[\s\S]*Backlog:[\s\S]*ticket calc\/01 Add \(ready-for-agent, startable\)/);
     assert.match(out, /ticket calc\/02 Multiply \(blocked by 01\)/);
-    assert.match(out, /pi-board private\/app[\s\S]*ticket web\/01 Page/);
+    assert.match(out, /pi-fab private\/app[\s\S]*ticket web\/01 Page/);
   });
 
   it("board_status with ticket reads one ticket in full", async () => {
     const out = await call("board_status", { ticket: "calc/02" });
-    assert.match(out, /^pi-board work\/app · ticket calc\/02 Multiply \(blocked by 01\)/);
+    assert.match(out, /^pi-fab work\/app · ticket calc\/02 Multiply \(blocked by 01\)/);
     assert.match(out, /cannot start: Ticket 02 is blocked by 01/);
     assert.match(out, /\*\*What to build:\*\* Multiply\./);
   });

@@ -1,12 +1,12 @@
 // The board's status for the terminal (Program Status Protocol, OSC 7501), as Herdr shows it:
 // Herdr lists terminals whose program reports a status as agents and sorts the ones that need the
-// person to the top. pi-board reports the whole board as one program:
+// person to the top. pi-fab reports the whole board as one program:
 //   blocked  a run waits at a gate or a question, or a run failed during this session (as long as
 //            it stays failed on the board: until it is discarded, or a failed delivery is retried
 //            with p or merged with m): both need the person, also while other runs are running
 //   working  runs are running
 //   done     a run succeeded and nothing else is going on; the terminal turns it into idle once
-//            the person looks, so pi-board does not report idle over it
+//            the person looks, so pi-fab does not report idle over it
 //   idle     otherwise (also after runs were cancelled: the person did that themselves)
 // Herdr knows only these four states, so a failure is reported as blocked, not as error.
 // The terminal title names the run. pi-tui sends the status only to terminals that answer its
@@ -15,7 +15,7 @@
 import type { ProgramStatus } from "@earendil-works/pi-tui";
 import type { RunState } from "../engine/types.ts";
 
-const APP = "pi-board";
+const APP = "pi-fab";
 
 export interface BoardStatus {
   status: ProgramStatus;

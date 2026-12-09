@@ -25,7 +25,7 @@ const strip = (lines: readonly string[]) => lines.map((l) => stripTerminalSequen
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 function tempRepo(files: Record<string, string>): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-ticket-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-ticket-")));
   roots.push(root);
   const repo = join(root, "app");
   mkdirSync(repo);
@@ -51,7 +51,7 @@ async function resolveScript(cwd: string, ticket: string) {
 
 describe("scripts/ticket/resolve.sh", () => {
   const dir = () => {
-    const d = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-resolve-")));
+    const d = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-resolve-")));
     roots.push(d);
     return d;
   };

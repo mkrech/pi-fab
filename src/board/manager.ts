@@ -26,7 +26,7 @@ const PERSIST_DELAY = 250;
 export interface WorkflowInfo {
   path: string;
   name: string;
-  /** Example bundled with pi-board instead of from the repo */
+  /** Example bundled with pi-fab instead of from the repo */
   bundled: boolean;
   load: LoadResult;
   /** Names of the inputs.X placeholders in the graph */
@@ -84,7 +84,7 @@ function markInterrupted(state: RunState): void {
     delete state.activeSince;
   }
   state.status = "interrupted";
-  state.error = "pi-board was quit while the run was active";
+  state.error = "pi-fab was quit while the run was active";
   state.finishedAt = end;
   delete state.pending;
   const last = state.history.at(-1);
@@ -783,9 +783,9 @@ export class RunManager {
         );
       }
       // without versions the whole branch is merged, so commit pending changes first
-      if (!s.versions?.length && existsSync(s.worktree)) await gitOps.commitAll(s.worktree, `pi-board(${s.id}): final changes`);
+      if (!s.versions?.length && existsSync(s.worktree)) await gitOps.commitAll(s.worktree, `pi-fab(${s.id}): final changes`);
       const what = s.versions?.length ? `, ${target.label}` : "";
-      await gitOps.mergeRun(this.repo, target.ref, s.baseBranch, `pi-board: ${s.title} (${s.workflowName}, run ${s.id}${what})`);
+      await gitOps.mergeRun(this.repo, target.ref, s.baseBranch, `pi-fab: ${s.title} (${s.workflowName}, run ${s.id}${what})`);
       await gitOps.removeWorktree(this.repo, s.worktree, s.branch, true);
     }
     s.merged = true;

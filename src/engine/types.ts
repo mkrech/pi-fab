@@ -4,7 +4,7 @@ import type { Outcome } from "../workflow/routing.ts";
 
 export type RunStatus = "running" | "waiting" | "succeeded" | "failed" | "cancelled" | "interrupted";
 
-/** Phase of a node for the board column (node attribute phase, pi-board extension) */
+/** Phase of a node for the board column (node attribute phase, pi-fab extension) */
 export type Phase = "plan" | "work" | "verify";
 export const PHASES: ReadonlySet<string> = new Set<Phase>(["plan", "work", "verify"]);
 
@@ -182,7 +182,7 @@ export interface LlmSessionOptions {
   resourceArgs?: string[];
   /** Continue an existing session (after a restart) */
   resumeSessionFile?: string;
-  /** Additional environment variables for the pi process (PI_BOARD_RUN_ID, PI_BOARD_BASE_BRANCH, …) */
+  /** Additional environment variables for the pi process (PI_FAB_RUN_ID, PI_FAB_BASE_BRANCH, …) */
   env?: Record<string, string>;
   sessionName: string;
   onLog: (entry: Omit<LogEntry, "t" | "nodeId">) => void;
@@ -223,7 +223,7 @@ export interface CommandOptions {
   script: string;
   language: "shell" | "python";
   timeoutMs?: number;
-  /** Additional environment variables (PI_BOARD_RUN_ID, PI_BOARD_BASE_BRANCH, …) */
+  /** Additional environment variables (PI_FAB_RUN_ID, PI_FAB_BASE_BRANCH, …) */
   env?: Record<string, string>;
   signal: AbortSignal;
   onOutput: (chunk: string) => void;
