@@ -182,6 +182,7 @@ pi install npm:pi-fab        # once, user-wide (from a checkout: pi install ./pi
 | tool `board_status` | the same for the model, with the backlog; with `run` the full context of a question (e.g. the plan), with `ticket` one ticket in full |
 | tool `board_answer` | answer a run's open question: `choice` (shortcut or option text) and/or `text` (free text, or a note along with the choice) |
 | tool `board_start_ticket` | start a run for a ready ticket (`calc/03`, `03` or its path), like `s` on the board; pi asks you to confirm first |
+| tool `board_create_ticket` | add a ticket to the backlog, like `n` on the board: title, what to build, acceptance criteria, blockers (numbers), feature; pi-fab writes the format, takes the next number and commits only that file; pi asks you to confirm first |
 
 Boards are named after their repo; repos with the same name get as many parent directories as it takes (`work/app`, `private/app`), demo boards are `demo`, `demo 2`, … The tools' `board` parameter takes that name, the repo name or the path. A run id that exists on two boards is not answered until you name the board.
 
@@ -454,7 +455,7 @@ node scripts/e2e.ts         # quick workflow with real pi in a throwaway repo
 | `src/tui/` | board, detail, watch, diff, ticket view, dialogs, Markdown, scroll keys |
 | `src/control/` | control socket: protocol, server (in the board process), client |
 | `bin/pi-fab.js` | the `pi-fab` command: runs `dist/` when installed from npm (Node strips no types under `node_modules`), the sources in a checkout |
-| `extension/` | pi extension: `board_status`, `board_answer`, `board_start_ticket`, `/board`, footer and notifications |
+| `extension/` | pi extension: `board_status`, `board_answer`, `board_start_ticket`, `board_create_ticket`, `/board`, footer and notifications |
 | `scripts/new-repo.sh` | set up a new or existing repo for pi-fab (see [Quick start](#quick-start)) |
 | `examples/workflows/` | example workflows, `prompts/`, `scripts/` and the building blocks `lib/deliver-pr.fabro` (delivery) and `lib/update.fabro` (update with the base) |
 | `docs/` | `decisions.md` (deviations from Fabro), `ideas.md` (ideas without order), `architecture.svg` |

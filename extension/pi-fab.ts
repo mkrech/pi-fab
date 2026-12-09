@@ -399,6 +399,76 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
+  /** The board a new ticket goes to: the one named, the only one running, or the one pi runs in */
+  async function boardForNewTicket(boardQuery: string | undefined, cwd: string): Promise<FoundBoard & { label: string }> {
+    const { boards, error } = await boardsWithLabels(boardQuery);
+    if (error) throw new Error(error);
+    if (boards.length === 1) return boards[0]!;
+    const here = boards.filter((b) => cwd === b.info.repo || cwd.startsWith(`${b.info.repo}/`));
+    if (here.length === 1) return here[0]!;
+    throw new Error(`Several pi-fab boards are running: ${boards.map((b) => b.label).join(", ")}. Ask the user which one and pass it as board.`);
+  }
+
+  pi.registerTool({
+    name: "board_create_ticket",
+    label: "Board create ticket",
+    description:
+      "Add a ticket to a running pi-fab board's backlog, as the key n on the board does: pi-fab writes it in the backlog's " +
+      "format (.scratch/<feature>/issues/<NN>-<title>.md: title, What to build, Blocked by, Status ready-for-agent, " +
+      "acceptance criteria as checkboxes) at the next free number of its feature and commits only that file. " +
+      "A ticket is one run of the implement-ticket workflow: it implements the ticket, runs the checks and reviews the result " +
+      "against the acceptance criteria. Asks the user to confirm in pi first. Returns the new ticket's id (feature/NN).",
+    promptSnippet: "Add a ticket to a pi-fab board's backlog (asks the user first)",
+    promptGuidelines: [
+      "Use board_create_ticket when the user asks to add, create or write tickets for the pi-fab backlog; never write ticket files under .scratch yourself.",
+      "Keep each ticket small enough for one run: one behaviour or change, with acceptance criteria that a reviewer can check (observable behaviour, a command and its output, a test that passes).",
+      "For several dependent tickets, create them in order and pass the numbers returned for earlier tickets in blockedBy.",
+      "Do not start tickets after creating them unless the user asks; board_start_ticket does that.",
+    ],
+    parameters: Type.Object({
+      title: Type.String({ description: "Short title, e.g. \"Power operation (x^y)\"" }),
+      what: Type.Optional(Type.String({ description: "What to build: the behaviour or change, in one to a few sentences; the title when missing" })),
+      criteria: Type.Optional(Type.Array(Type.String(), { description: "Acceptance criteria, one checkable statement each" })),
+      blockedBy: Type.Optional(Type.Array(Type.String(), { description: "Numbers of tickets of the same feature that must be resolved first, e.g. [\"02\"]" })),
+      feature: Type.Optional(
+        Type.String({ description: "Feature folder under .scratch (lowercase, hyphens), e.g. calc; default: the most recently changed one, else backlog" }),
+      ),
+      board: Type.Optional(
+        Type.String({ description: "Board name as shown (e.g. app, work/app), repo name or path; needed when several boards run and pi is in none of their repos" }),
+      ),
+    }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const board = await boardForNewTicket(params.board, ctx.cwd);
+      // a ticket is a commit in the person's repo: they decide, not the model
+      if (!ctx.hasUI) throw new Error("Creating a ticket needs the user's confirmation, and this pi session has no UI");
+      const lines = [
+        `${board.label}${params.feature ? ` · feature ${params.feature}` : ""}`,
+        `Title: ${params.title}`,
+        ...(params.what ? [`What to build: ${params.what}`] : []),
+        `Blocked by: ${params.blockedBy?.length ? params.blockedBy.join(", ") : "None"}`,
+        ...(params.criteria ?? []).map((c) => `- [ ] ${c}`),
+        "",
+        "pi-fab writes the ticket and commits only that file.",
+      ];
+      const ok = await ctx.ui.confirm("Create ticket?", lines.join("\n"));
+      if (!ok) return { content: [{ type: "text", text: `The user declined to create the ticket "${params.title}".` }], details: undefined };
+      const result = await withClient(board, (c) =>
+        c.createTicket({
+          title: params.title,
+          ...(params.what ? { what: params.what } : {}),
+          ...(params.criteria ? { criteria: params.criteria } : {}),
+          ...(params.blockedBy ? { blockedBy: params.blockedBy } : {}),
+          ...(params.feature ? { feature: params.feature } : {}),
+        }),
+      );
+      const t = result.ticket;
+      const state = t.startBlocker ? `cannot start yet: ${t.startBlocker}` : "ready to start";
+      const commit = result.committed ? "committed" : `not committed: ${result.notCommittedReason}`;
+      const text = `Created ticket ${t.id} (${t.title}) on ${board.label}: ${t.path}, ${commit}; ${state}.`;
+      return { content: [{ type: "text", text }], details: undefined };
+    },
+  });
+
   pi.registerCommand("board", {
     description: "pi-fab: runs and open questions of the running boards",
     handler: async (args, ctx) => {

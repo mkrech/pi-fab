@@ -17,6 +17,7 @@ import type { Executors, RunState } from "../src/engine/types.ts";
 
 interface Ctx {
   hasUI: boolean;
+  cwd?: string;
   ui: { confirm(title: string, message: string): Promise<boolean> };
 }
 interface Tool {
@@ -92,8 +93,9 @@ after(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const confirming = (answer: boolean, asked: string[] = []): Ctx => ({
+const confirming = (answer: boolean, asked: string[] = [], cwd = root): Ctx => ({
   hasUI: true,
+  cwd,
   ui: {
     async confirm(title, message) {
       asked.push(`${title} ${message}`);
@@ -176,5 +178,48 @@ describe("pi extension with the backlog", () => {
     assert.match(status, /ticket calc\/01 Add \(run #\w+ running\)/);
     await assert.rejects(call("board_start_ticket", { ticket: "calc/01" }), /already has run/);
     assert.equal(other.manager.list().length, 0, "the other board is untouched");
+  });
+});
+
+describe("board_create_ticket", () => {
+  it("asks which board when several run and pi is in none of them", async () => {
+    await assert.rejects(call("board_create_ticket", { title: "Power" }), /Several pi-fab boards are running: .*Ask the user which one/);
+  });
+
+  it("writes nothing when the user declines", async () => {
+    const asked: string[] = [];
+    const out = await call("board_create_ticket", { title: "Power", board: "work/app", criteria: ["pow 2 3 prints 8"] }, confirming(false, asked));
+    assert.match(out, /declined/);
+    assert.match(asked[0]!, /^Create ticket\? work\/app\nTitle: Power\n.*\n- \[ \] pow 2 3 prints 8/s);
+    assert.equal(git(work.repo, "log", "-1", "--format=%s"), "init");
+  });
+
+  it("creates and commits a ticket in the backlog's format at the next number of the feature", async () => {
+    const out = await call("board_create_ticket", {
+      title: "Power operation (x^y)",
+      what: "Add a pow command",
+      criteria: ["pow 2 3 prints 8", "negative exponents work"],
+      blockedBy: ["02"],
+      board: "work/app",
+    });
+    assert.match(out, /^Created ticket calc\/04 \(Power operation \(x\^y\)\) on work\/app: \.scratch\/calc\/issues\/04-power-operation-x-y\.md, committed; cannot start yet: Ticket 04 is blocked by 02: merge those first\.$/);
+    const text = readFileSync(join(work.repo, ".scratch/calc/issues/04-power-operation-x-y.md"), "utf8");
+    assert.equal(text, "# 04: Power operation (x^y)\n\n**What to build:** Add a pow command\n\n**Blocked by:** 02\n\n**Status:** ready-for-agent\n\n- [ ] pow 2 3 prints 8\n- [ ] negative exponents work\n");
+    assert.equal(git(work.repo, "log", "-1", "--format=%s"), "pi-fab: add ticket calc/04: Power operation (x^y)");
+    assert.match(await call("board_status", { board: "work/app" }), /ticket calc\/04 Power operation \(x\^y\) \(blocked by 02\)/);
+  });
+
+  it("takes the board pi runs in, and a new feature folder", async () => {
+    const out = await call("board_create_ticket", { title: "Footer", feature: "Site Footer" }, confirming(true, [], join(other.repo, "src")));
+    assert.match(out, /^Created ticket site-footer\/01 \(Footer\) on private\/app: .*committed; ready to start\.$/);
+  });
+
+  it("refuses blockers that are not ticket numbers, and a missing title", async () => {
+    await assert.rejects(call("board_create_ticket", { title: "X", blockedBy: ["calc/02"], board: "work/app" }), /blockedBy takes ticket numbers/);
+    await assert.rejects(call("board_create_ticket", { title: "  ", board: "work/app" }), /needs a title/);
+  });
+
+  it("refuses without a UI to confirm", async () => {
+    await assert.rejects(call("board_create_ticket", { title: "X", board: "work/app" }, { hasUI: false, cwd: root, ui: { confirm: async () => true } }), /needs the user's confirmation/);
   });
 });

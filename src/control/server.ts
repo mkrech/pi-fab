@@ -6,10 +6,13 @@ import { createConnection, createServer, type Server, type Socket } from "node:n
 import { dirname } from "node:path";
 import { type Backlog, TICKET_WORKFLOW, type Ticket, ticketStartBlocker } from "../board/backlog.ts";
 import type { RunManager } from "../board/manager.ts";
+import { DEFAULT_FEATURE, createTicket, ticketFeatures } from "../board/new-ticket.ts";
 import type { QuestionAnswer } from "../engine/types.ts";
 import {
   type AnswerParams,
   type BoardInfo,
+  type CreateTicketParams,
+  type CreateTicketResult,
   PROTOCOL_VERSION,
   type RunSummary,
   type StartTicketParams,
@@ -49,6 +52,46 @@ export function findTicket(tickets: readonly Ticket[], query: string): Ticket {
 }
 
 /** Start the workflow implement-ticket for a ticket, as s on the board does with ⏎ */
+const stringList = (value: unknown, name: string): string[] | undefined => {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) throw new Error(`create_ticket: ${name} must be a list of strings`);
+  return (value as string[]).map((v) => v.trim()).filter(Boolean);
+};
+
+/**
+ * A new backlog ticket, written and committed as n on the board does it. The feature defaults to
+ * the most recently changed ticket folder, else "backlog"; blockers are numbers of that feature.
+ */
+export async function createTicketOnBoard(
+  manager: RunManager,
+  backlog: Backlog,
+  params: CreateTicketParams,
+  options: { demo?: boolean } = {},
+): Promise<CreateTicketResult> {
+  if (typeof params.title !== "string" || !params.title.trim()) throw new Error("create_ticket needs a title");
+  for (const key of ["feature", "what"] as const) {
+    if (params[key] !== undefined && typeof params[key] !== "string") throw new Error(`create_ticket: ${key} must be a string`);
+  }
+  const blockedBy = stringList(params.blockedBy, "blockedBy")?.map((b) => b.replace(/^#/, ""));
+  for (const b of blockedBy ?? []) {
+    if (!/^\d+$/.test(b)) throw new Error(`create_ticket: blockedBy takes ticket numbers of the same feature (e.g. "02"), not "${b}"`);
+  }
+  const feature = params.feature?.trim() || ticketFeatures(manager.repo)[0] || DEFAULT_FEATURE;
+  const created = await createTicket(
+    manager.repo,
+    { feature, title: params.title, what: params.what, criteria: stringList(params.criteria, "criteria"), blockedBy },
+    { noGit: options.demo },
+  );
+  await backlog.refresh();
+  const ticket = findTicket(backlog.all(), created.id);
+  const runs = manager.list();
+  return {
+    ticket: summarizeTicket(ticket, runs, ticketStartBlocker(ticket, runs), true),
+    committed: created.committed,
+    ...(created.notCommittedReason ? { notCommittedReason: created.notCommittedReason } : {}),
+  };
+}
+
 export async function startTicket(manager: RunManager, backlog: Backlog, query: string): Promise<{ run: RunSummary; ticket: Ticket }> {
   await backlog.refresh();
   const ticket = findTicket(backlog.all(), query);
@@ -176,6 +219,15 @@ export async function startControlServer(manager: RunManager, options: ControlSe
           if (typeof params.ticket !== "string") throw new Error("start_ticket needs params.ticket");
           void startTicket(manager, backlog, params.ticket).then(
             ({ run, ticket }) => send(socket, { id, result: { run, ticket: summarizeTicket(ticket, manager.list(), undefined) } }),
+            (err: Error) => send(socket, { id, error: { message: err.message } }),
+          );
+          return;
+        }
+        case "create_ticket": {
+          const backlog = options.backlog;
+          if (!backlog) throw new Error("This board has no backlog");
+          void createTicketOnBoard(manager, backlog, (msg.params ?? {}) as CreateTicketParams, { demo: options.demo }).then(
+            (result) => send(socket, { id, result }),
             (err: Error) => send(socket, { id, error: { message: err.message } }),
           );
           return;
