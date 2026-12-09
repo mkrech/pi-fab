@@ -65,7 +65,9 @@ export function checkTemplate(stack: Stack): string {
 # (other reporters, e.g. dot or junit: adapt the pattern; Jest/Vitest fail without tests anyway)
 set +e; out=$(npm test 2>&1); rc=$?; set -e
 printf '%s\\n' "$out"
-if printf '%s\\n' "$out" | grep -Eq '^(# tests 0|ℹ tests 0)$'; then
+# colours (FORCE_COLOR, e.g. under node --test in a terminal) would hide the summary from grep
+esc=$(printf '\\033')
+if printf '%s\\n' "$out" | sed "s/$esc\\[[0-9;]*m//g" | grep -Eq '^(# tests 0|ℹ tests 0)$'; then
   if [ "\${PI_FAB_ALLOW_NO_TESTS:-0}" = 1 ]; then exit 0; fi
   echo "FAIL: no tests found"
   exit 1
