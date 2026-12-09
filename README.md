@@ -19,7 +19,7 @@ pi-fab is a Kanban board in the terminal that runs your tickets through workflow
 ## What you get
 
 - **A backlog that starts work.** The board reads Markdown tickets from `.scratch/<feature>/issues/`. One key starts a run for a ticket.
-- **Workflows as graphs.** You describe each process as a DOT graph: agent stages, shell checks, branches, loops, sub-workflows and human gates. Every stage can use its own model.
+- **Workflows as graphs.** You describe each process as a Graphviz DOT graph: agent stages, shell checks, branches, loops, sub-workflows and human gates. Every stage can use its own model.
 - **Isolated, parallel runs.** Each run works in its own worktree, so several tickets can be in progress at once without getting in each other's way.
 - **You stay in control.** You can watch any run live, steer it, answer its questions, look at the diff, and merge, discard or cancel it.
 - **From run to PR.** Finished runs are merged with `--no-ff` or delivered as GitHub PRs or GitLab MRs. The board waits for CI and fixes failures.
@@ -30,7 +30,7 @@ pi-fab follows the *dark software factory* model: humans own the specs, the gate
 
 ### Inspired by Fabro
 
-The workflow format comes from [Fabro](https://docs.fabro.sh), an open-source workflow engine for coding agents. If you know Fabro, most of your workflows will look familiar. pi-fab is an independent project and not affiliated with Fabro. It runs on pi instead of Fabro's own agent and adds the Kanban board, the ticket backlog, and the PR and CI delivery. Where pi-fab intentionally differs from Fabro is listed in [docs/decisions.md](docs/decisions.md).
+Workflows are Graphviz DOT graphs whose node shapes and attributes follow the conventions of [Fabro](https://docs.fabro.sh), an open-source workflow engine for coding agents. If you know Fabro, most of your workflows will look familiar. pi-fab is an independent project and not affiliated with Fabro. It runs on pi instead of Fabro's own agent and adds the Kanban board, the ticket backlog, and the PR and CI delivery. Where pi-fab intentionally differs from Fabro is listed in [docs/decisions.md](docs/decisions.md).
 
 ## Quick start
 
@@ -225,7 +225,7 @@ For small tasks without a plan, `quick` or `feature` suffice (they plan themselv
 
 ## Workflows
 
-Workflows are `.fabro` or `.dot` files in `.board/workflows/`. pi-fab re-reads them on every `N` (and `s` on a ticket); active runs keep their graph. The bundled examples appear in the dialog with "(example)", but only as long as the repo has no file with the same name; `pi-fab init` copies them along with `prompts/` and `scripts/` into the repo, where you can adapt them. They use a subset of [Fabro's DOT language](https://docs.fabro.sh/reference/dot-language):
+Workflows are `.fabro` or `.dot` files in `.board/workflows/`. pi-fab re-reads them on every `N` (and `s` on a ticket); active runs keep their graph. The bundled examples appear in the dialog with "(example)", but only as long as the repo has no file with the same name; `pi-fab init` copies them along with `prompts/` and `scripts/` into the repo, where you can adapt them. Workflows are [Graphviz DOT](https://graphviz.org/doc/info/lang.html) graphs (`digraph`), so any DOT tool can draw them, e.g. `dot -Tsvg feature.fabro -o feature.svg`. Node shapes and attributes follow [Fabro's conventions](https://docs.fabro.sh/reference/dot-language), with a few pi-fab extensions (marked "pi-fab" below):
 
 ```dot
 digraph Quick {
