@@ -17,7 +17,7 @@ export type NodeType =
   | "wait"
   | "stack.manager_loop";
 
-/** Node types that pi-board can execute in version 1 */
+/** Node types that pi-fab can execute in version 1 */
 export const SUPPORTED_TYPES: ReadonlySet<NodeType> = new Set([
   "start",
   "exit",

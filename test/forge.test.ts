@@ -77,7 +77,7 @@ esac
 
 /** Repo with origin (path contains the forge name), main pushed and a run branch with a plan */
 function setup(forge = "github") {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-forge-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-forge-")));
   roots.push(root);
   const origin = join(root, forge, "origin.git");
   mkdirSync(origin, { recursive: true });
@@ -115,13 +115,13 @@ async function run(script: string, ctx: ReturnType<typeof setup>, env: Record<st
     env: {
       PATH: `${ctx.bin}:${process.env.PATH}`,
       FAKE_LOG: ctx.log,
-      PI_BOARD_RUN_ID: "r1",
-      PI_BOARD_TITLE: "Calculator",
-      PI_BOARD_BRANCH: "run/r1",
-      PI_BOARD_BASE_BRANCH: "main",
-      PI_BOARD_CI_APPEAR: "0",
-      PI_BOARD_CI_POLL: "0",
-      PI_BOARD_CI_RETRY_WAIT: "0",
+      PI_FAB_RUN_ID: "r1",
+      PI_FAB_TITLE: "Calculator",
+      PI_FAB_BRANCH: "run/r1",
+      PI_FAB_BASE_BRANCH: "main",
+      PI_FAB_CI_APPEAR: "0",
+      PI_FAB_CI_POLL: "0",
+      PI_FAB_CI_RETRY_WAIT: "0",
       ...env,
     },
     signal: new AbortController().signal,
@@ -188,11 +188,11 @@ describe("forge: pr-create.sh", () => {
   it("fails with a FAIL line if origin is neither GitHub nor GitLab", async () => {
     const r = await run("pr-create.sh", setup("forgejo"));
     assert.equal(r.exitCode, 1);
-    assert.match(r.output, /^FAIL: origin .* is neither GitHub nor GitLab; set PI_BOARD_FORGE/m);
+    assert.match(r.output, /^FAIL: origin .* is neither GitHub nor GitLab; set PI_FAB_FORGE/m);
   });
 
-  it("PI_BOARD_FORGE overrides the detection (self-hosted)", async () => {
-    const r = await run("pr-create.sh", setup("forgejo"), { PI_BOARD_FORGE: "github" });
+  it("PI_FAB_FORGE overrides the detection (self-hosted)", async () => {
+    const r = await run("pr-create.sh", setup("forgejo"), { PI_FAB_FORGE: "github" });
     assert.equal(r.exitCode, 0, r.output);
   });
 });
@@ -228,15 +228,15 @@ describe("forge: ci-wait.sh", () => {
   });
 
   it("reads numbers only: other values of the CI variables fall back to the defaults", async () => {
-    const r = await run("ci-wait.sh", setup("github"), { FAKE_CHECKS: '[{"name":"ci"}]', FAKE_FLAKY: "9", PI_BOARD_CI_RETRIES: "lots" });
+    const r = await run("ci-wait.sh", setup("github"), { FAKE_CHECKS: '[{"name":"ci"}]', FAKE_FLAKY: "9", PI_FAB_CI_RETRIES: "lots" });
     assert.equal(r.exitCode, 1);
     assert.match(r.output, /^FAIL: could not read the checks of run\/r1 \(after 3 retries\)/m);
-    const one = await run("ci-wait.sh", setup("github"), { FAKE_CHECKS: '[{"name":"ci"}]', FAKE_FLAKY: "9", PI_BOARD_CI_RETRIES: "1" });
+    const one = await run("ci-wait.sh", setup("github"), { FAKE_CHECKS: '[{"name":"ci"}]', FAKE_FLAKY: "9", PI_FAB_CI_RETRIES: "1" });
     assert.match(one.output, /\(after 1 retry\)$/m);
   });
 
   it("gives up after the retries, without the ci_red label", async () => {
-    const r = await run("ci-wait.sh", setup("github"), { FAKE_CHECKS: '[{"name":"ci"}]', FAKE_FLAKY: "9", PI_BOARD_CI_RETRIES: "2" });
+    const r = await run("ci-wait.sh", setup("github"), { FAKE_CHECKS: '[{"name":"ci"}]', FAKE_FLAKY: "9", PI_FAB_CI_RETRIES: "2" });
     assert.equal(r.exitCode, 1);
     assert.match(r.output, /^FAIL: could not read the checks of run\/r1 \(after 2 retries\)/m);
     assert.doesNotMatch(r.output, /ci_red/);
@@ -318,7 +318,7 @@ describe("forge: ci-wait.sh", () => {
     const nodeOnly = join(ctx.root, "node-only");
     mkdirSync(nodeOnly);
     execFileSync("ln", ["-s", process.execPath, join(nodeOnly, "node")]);
-    const missing = await run("ci-wait.sh", ctx, { PATH: `${nodeOnly}:/usr/bin:/bin`, PI_BOARD_FORGE: "github" });
+    const missing = await run("ci-wait.sh", ctx, { PATH: `${nodeOnly}:/usr/bin:/bin`, PI_FAB_FORGE: "github" });
     assert.equal(missing.exitCode, 1);
     assert.match(missing.output, /^FAIL: gh is not installed/m);
 

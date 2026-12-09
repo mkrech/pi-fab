@@ -1,5 +1,5 @@
 // Context preamble for LLM stages without fidelity="full" (new pi session).
-// Fabro distinguishes compact, summary:high|medium|low and truncate. pi-board v1 builds the same
+// Fabro distinguishes compact, summary:high|medium|low and truncate. pi-fab v1 builds the same
 // compact preamble for all summary levels; truncate contains only the goal and run ID.
 
 import type { RunState } from "./types.ts";
@@ -19,7 +19,7 @@ function formatValue(value: unknown): string {
 /** sub: name and goal of the sub-workflow the stage belongs to */
 export function buildPreamble(state: RunState, fidelity: string, sub?: { name: string; goal: string }): string {
   const lines: string[] = [];
-  lines.push(`## Context from the run so far (pi-board, workflow ${state.workflowName}, run ${state.id})`);
+  lines.push(`## Context from the run so far (pi-fab, workflow ${state.workflowName}, run ${state.id})`);
   lines.push(`Goal: ${state.goal}`);
   if (sub) lines.push(`Sub-workflow ${sub.name}, its goal: ${sub.goal}`);
   if (fidelity === "truncate") return lines.join("\n");

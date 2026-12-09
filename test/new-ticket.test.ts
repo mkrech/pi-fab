@@ -21,7 +21,7 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd,
 const strip = (lines: readonly string[]) => lines.map((l) => stripTerminalSequences(l).trimEnd()).join("\n");
 
 function repo(files: Record<string, string> = {}): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-new-ticket-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-new-ticket-")));
   roots.push(root);
   git(root, "init", "-q", "-b", "main");
   git(root, "config", "user.email", "me@example.com");
@@ -87,7 +87,7 @@ describe("createTicket", () => {
 
     const created = await createTicket(root, { feature: "calc-cli", title: "Power operation", criteria: ["2^3 is 8"] });
     assert.deepEqual(created, { id: "calc-cli/06", path: ".scratch/calc-cli/issues/06-power-operation.md", number: "06", committed: true });
-    assert.equal(git(root, "log", "-1", "--format=%s|%an"), "pi-board: add ticket calc-cli/06: Power operation|Me");
+    assert.equal(git(root, "log", "-1", "--format=%s|%an"), "pi-fab: add ticket calc-cli/06: Power operation|Me");
     assert.equal(git(root, "show", "--name-only", "--format=", "HEAD"), ".scratch/calc-cli/issues/06-power-operation.md");
     const status = git(root, "status", "--porcelain").split("\n").sort();
     assert.deepEqual(status, ["?? untracked.txt", "A  staged.txt", "M src.py"], "the person's changes are untouched, staged.txt still staged");

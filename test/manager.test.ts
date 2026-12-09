@@ -25,7 +25,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 function makeRepo(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-test-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-test-")));
   roots.push(root);
   const repo = join(root, "app");
   mkdirSync(repo);
@@ -111,7 +111,7 @@ describe("RunManager with git", () => {
     assert.deepEqual(state.diff, { files: 1, added: 1, removed: 0 });
 
     const log = git(state.worktree, "log", "--format=%s", "main..HEAD");
-    assert.match(log, /pi-board\(.+\): implement #1/);
+    assert.match(log, /pi-fab\(.+\): implement #1/);
 
     // State lives under .board/runs and is excluded from git locally
     assert.ok(existsSync(join(repo, ".board", "runs", `${state.id}.json`)));
@@ -121,7 +121,7 @@ describe("RunManager with git", () => {
     assert.equal(readFileSync(join(repo, "feature.txt"), "utf8"), "new\n");
     assert.ok(!existsSync(state.worktree), "worktree is removed");
     assert.equal(git(repo, "branch", "--list", state.branch).trim(), "", "run branch is deleted");
-    assert.match(git(repo, "log", "-1", "--format=%s"), /pi-board: Feature X/);
+    assert.match(git(repo, "log", "-1", "--format=%s"), /pi-fab: Feature X/);
     assert.equal(manager.list().length, 0);
   });
 
@@ -677,7 +677,7 @@ describe("RunManager with git", () => {
   });
 
   it("rejects repos without a commit", async () => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-empty-")));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-empty-")));
     roots.push(root);
     git(root, "init", "-q");
     const manager = new RunManager({ repo: root, executors: fakeExecutors });
@@ -771,7 +771,7 @@ describe("RunManager: worktree directory edge cases", () => {
 
 describe("escapeGitignore", () => {
   it("makes the repo-root pattern match repo names with pattern characters literally", () => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-ign-")));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-ign-")));
     roots.push(root);
     git(root, "init", "-q");
     for (const name of ["app[1]", "a*b", "plain", "q?x"]) {

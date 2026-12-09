@@ -1,4 +1,4 @@
-// Control server: serves a RunManager on a Unix socket (see protocol.ts). Runs inside the pi-board
+// Control server: serves a RunManager on a Unix socket (see protocol.ts). Runs inside the pi-fab
 // process next to the TUI; both act on the same manager, so the board shows every change at once.
 
 import { chmodSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
@@ -105,7 +105,7 @@ export async function startControlServer(manager: RunManager, options: ControlSe
   if (dir === socketDir()) chmodSync(dir, 0o700);
   if (existsSync(path)) {
     // the repo lock keeps a second board away; a live socket here means the lock was bypassed
-    if (await socketAlive(path)) throw new Error(`Another pi-board already serves ${manager.repo} (${path})`);
+    if (await socketAlive(path)) throw new Error(`Another pi-fab already serves ${manager.repo} (${path})`);
     unlinkSync(path);
   }
 

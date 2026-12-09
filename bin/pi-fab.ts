@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pi-board: Kanban TUI that runs Fabro workflows (DOT) with the pi coding agent.
+// pi-fab: Kanban TUI that runs Fabro workflows (DOT) with the pi coding agent.
 
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -14,21 +14,21 @@ import { GitError, checkGitVersion, repoRoot } from "../src/exec/git.ts";
 import { BoardApp } from "../src/tui/app.ts";
 import { loadWorkflowFile } from "../src/workflow/load.ts";
 
-const HELP = `pi-board – run Fabro workflows with pi on a Kanban board
+const HELP = `pi-fab – run Fabro workflows with pi on a Kanban board
 
 Usage:
-  pi-board [repo]            open the board for a git repo (default: current directory)
-  pi-board --demo            board with simulated runs (no pi, no tokens)
-  pi-board check <file…>     validate workflow files
-  pi-board init [repo]       copy example workflows to .board/workflows/, create template .board/check.sh
+  pi-fab [repo]            open the board for a git repo (default: current directory)
+  pi-fab --demo            board with simulated runs (no pi, no tokens)
+  pi-fab check <file…>     validate workflow files
+  pi-fab init [repo]       copy example workflows to .board/workflows/, create template .board/check.sh
 
-Control: a running board serves its runs on a socket in ~/.pi-board/boards (PI_BOARD_SOCKET_DIR),
-so the pi extension of this package can show and answer them. PI_BOARD_CONTROL=0 turns it off.
+Control: a running board serves its runs on a socket in ~/.pi-fab/boards (PI_FAB_SOCKET_DIR),
+so the pi extension of this package can show and answer them. PI_FAB_CONTROL=0 turns it off.
 
 Options:
-  --pi <command>             pi command (default: pi, or PI_BOARD_PI)
+  --pi <command>             pi command (default: pi, or PI_FAB_PI)
   --worktrees <dir>          directory for the worktrees of new runs, absolute or relative to the
-                             repo (default: next to the repo, or PI_BOARD_WORKTREES)
+                             repo (default: next to the repo, or PI_FAB_WORKTREES)
   -h, --help                 this help
 `;
 
@@ -105,7 +105,7 @@ async function init(repoArg: string | undefined): Promise<number> {
 
 /** Serve the board on its control socket; the board works without it, so failures only warn */
 async function startControl(manager: RunManager, demo: boolean, backlog: Backlog): Promise<ControlServer | undefined> {
-  if (process.env.PI_BOARD_CONTROL === "0") return undefined;
+  if (process.env.PI_FAB_CONTROL === "0") return undefined;
   try {
     return await startControlServer(manager, { demo, backlog });
   } catch (err) {
@@ -147,7 +147,7 @@ async function main(): Promise<number> {
     return 0;
   }
   let piCommand: string | undefined;
-  let worktreeDir = process.env.PI_BOARD_WORKTREES || undefined;
+  let worktreeDir = process.env.PI_FAB_WORKTREES || undefined;
   try {
     piCommand = takeOption(args, "--pi") ?? piCommand;
     worktreeDir = takeOption(args, "--worktrees") ?? worktreeDir;
@@ -177,7 +177,7 @@ async function main(): Promise<number> {
   try {
     repo = await repoRoot(resolve(args[0] ?? process.cwd()));
   } catch {
-    console.error(`Not a git repo: ${resolve(args[0] ?? process.cwd())}\nTip: git init && git commit --allow-empty -m init, or pi-board --demo`);
+    console.error(`Not a git repo: ${resolve(args[0] ?? process.cwd())}\nTip: git init && git commit --allow-empty -m init, or pi-fab --demo`);
     return 1;
   }
   const manager = new RunManager({ repo, ...(piCommand ? { piCommand } : {}), ...(worktreeDir ? { worktreeDir } : {}) });

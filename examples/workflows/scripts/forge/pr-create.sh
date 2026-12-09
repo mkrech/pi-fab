@@ -3,13 +3,13 @@
 # script can run again after CI fixes. The last line is routing JSON with pr_url
 # (output_schema="routing"); the card then shows the link and merging with m is blocked.
 #
-# Forge: from the URL of origin (github / gitlab), or PI_BOARD_FORGE=github|gitlab for
-# self-hosted instances. Login: gh auth login / glab auth login; pi-board handles no tokens.
-# Title: PR_TITLE (environment of pi-board), otherwise the run title (PI_BOARD_TITLE);
+# Forge: from the URL of origin (github / gitlab), or PI_FAB_FORGE=github|gitlab for
+# self-hosted instances. Login: gh auth login / glab auth login; pi-fab handles no tokens.
+# Title: PR_TITLE (environment of pi-fab), otherwise the run title (PI_FAB_TITLE);
 # body: the plan.md of the run.
-branch=$PI_BOARD_BRANCH
-base=$PI_BOARD_BASE_BRANCH
-title=${PR_TITLE:-${PI_BOARD_TITLE:-"pi-board: $branch"}}
+branch=$PI_FAB_BRANCH
+base=$PI_FAB_BASE_BRANCH
+title=${PR_TITLE:-${PI_FAB_TITLE:-"pi-fab: $branch"}}
 
 # nothing to push: say so before gh/glab fail with "No commits between …"
 if git rev-parse --verify --quiet "$base" >/dev/null && git diff --quiet "$base"...HEAD 2>/dev/null; then
@@ -18,7 +18,7 @@ if git rev-parse --verify --quiet "$base" >/dev/null && git diff --quiet "$base"
 fi
 
 url=$(git remote get-url origin 2>/dev/null)
-forge=${PI_BOARD_FORGE:-}
+forge=${PI_FAB_FORGE:-}
 if [ -z "$forge" ]; then
   case "$url" in
     *github*) forge=github ;;
@@ -29,7 +29,7 @@ case "$forge" in
   github) cli=gh ;;
   gitlab) cli=glab ;;
   *)
-    echo "FAIL: origin (${url:-none}) is neither GitHub nor GitLab; set PI_BOARD_FORGE=github or gitlab"
+    echo "FAIL: origin (${url:-none}) is neither GitHub nor GitLab; set PI_FAB_FORGE=github or gitlab"
     exit 1
     ;;
 esac
@@ -50,7 +50,7 @@ fi
 
 body=$(mktemp)
 trap 'rm -f "$body"' EXIT
-printf 'Created by pi-board (run %s, branch %s).\n' "$PI_BOARD_RUN_ID" "$branch" >"$body"
+printf 'Created by pi-fab (run %s, branch %s).\n' "$PI_FAB_RUN_ID" "$branch" >"$body"
 plan=$(git diff --name-only "$base"...HEAD | grep -E '(^|/)plan[.]md$' | head -n 1)
 if [ -n "$plan" ] && [ -f "$plan" ]; then
   printf '\n---\n\n' >>"$body"

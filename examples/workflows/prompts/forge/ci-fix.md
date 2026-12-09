@@ -7,5 +7,5 @@ logs of the failed jobs (tail).
    (e.g. a missing setup step). Do not disable or skip tests.
 3. Run the local checks again until they are green.
 
-Only change what the failure needs. pi-board commits your changes; the next stage pushes them and
+Only change what the failure needs. pi-fab commits your changes; the next stage pushes them and
 waits for CI again.

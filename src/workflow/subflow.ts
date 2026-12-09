@@ -1,6 +1,6 @@
 // Sub-workflows (Fabro: shape=house, stack.child_workflow).
 //
-// pi-board expands a child workflow into the parent graph at load time. Child nodes get the
+// pi-fab expands a child workflow into the parent graph at load time. Child nodes get the
 // prefix "<house>/" and keep their own graph defaults (fidelity, threads, visit and retry limits,
 // stylesheet, pi resources). Edges into the house node lead to the child's start; edges into the
 // child's exit lead back to the house node, which then routes with the parent's edges. This way

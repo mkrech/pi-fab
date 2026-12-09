@@ -20,8 +20,8 @@ export function runShell(options: CommandOptions): Promise<CommandResult> {
     // running, and they keep stdout/stderr open, so "close" would wait for them.
     const child = spawn(cmd, args, {
       cwd: options.cwd,
-      // PI_BOARD last: the marker cannot be overridden (same order as for pi in pi-rpc.ts)
-      env: { ...process.env, ...options.env, PI_BOARD: "1" },
+      // PI_FAB last: the marker cannot be overridden (same order as for pi in pi-rpc.ts)
+      env: { ...process.env, ...options.env, PI_FAB: "1" },
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
     });

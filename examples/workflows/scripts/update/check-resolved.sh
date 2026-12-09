@@ -2,7 +2,7 @@
 # markers left, no file still unmerged, and the merge committed. Commits the merge if the agent
 # resolved the files but did not commit. Red with a FAIL line otherwise; the resolve stage gets
 # the output.
-base=$PI_BOARD_BASE_BRANCH
+base=$PI_FAB_BASE_BRANCH
 fail=0
 unmerged=$(git diff --name-only --diff-filter=U)
 if [ -n "$unmerged" ]; then
@@ -29,7 +29,7 @@ if [ "$fail" -ne 0 ]; then
 fi
 if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
   git add -A
-  git -c user.name=pi-board -c user.email=pi-board@localhost commit -q --no-verify --no-edit 2>&1 || {
+  git -c user.name=pi-fab -c user.email=pi-fab@localhost commit -q --no-verify --no-edit 2>&1 || {
     echo "FAIL: could not commit the merge of $base"
     exit 1
   }

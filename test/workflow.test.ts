@@ -155,7 +155,7 @@ describe("workflow model and validation", () => {
     assert.match(messages, /"fixx" is used in an edge but never declared/);
     assert.match(messages, /LLM node "a" needs a prompt/);
     assert.match(messages, /"lonely" is not reachable from the start/);
-    assert.match(messages, /"parallel" \(fan\) is not supported in pi-board v1/);
+    assert.match(messages, /"parallel" \(fan\) is not supported in pi-fab v1/);
     assert.match(messages, /exit node must not have outgoing edges/);
     assert.match(messages, /condition/);
   });

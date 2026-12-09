@@ -7,7 +7,7 @@
 // Changed so it runs outside Fabro's own repo and without a sandbox:
 // - goal: the plan path comes as the "plan" field from the dialog (Fabro: fixed text "Implement and simplify")
 // - scripts: instead of Fabro's Rust/Bun pipeline, the files in the repo
-//     .board/check.sh  required, tests (template: pi-board init)
+//     .board/check.sh  required, tests (template: pi-fab init)
 //     .board/build.sh  optional, compile preflight (Fabro: cargo check)
 //     .board/lint.sh   optional, lint preflight (Fabro: clippy -D warnings)
 //   toolchain only checks whether .board/check.sh exists; Fabro installs Rust here via curl | sh and sudo
@@ -18,7 +18,7 @@
 //   add to graph [...]:
 //     model_stylesheet="* { model: kiro/claude-opus-4-8; } #implement { model: github-copilot/gpt-5.6-sol; } #simplify_sol { model: github-copilot/gpt-5.6-sol; }"
 // - simplify.md: ${AGENT_TOOL_NAME} replaced by pi-subagents' tool subagent (foreground, otherwise sequentially);
-//   diff against $PI_BOARD_BASE_BRANCH instead of git diff, because pi-board commits a checkpoint after every stage
+//   diff against $PI_FAB_BASE_BRANCH instead of git diff, because pi-fab commits a checkpoint after every stage
 // - phase="plan" on the preflight checks so the card stays in Working until implement
 // - fix_lints and fixup: prompt generalized to generic checks (Fabro names clippy, Rust and TypeScript)
 
@@ -29,7 +29,7 @@ digraph ImplementPlan {
     start [shape=Mdiamond, label="Start"]
     exit  [shape=Msquare, label="Exit"]
 
-    toolchain         [label="Toolchain", shape=parallelogram, phase="plan", max_retries=0, script="if [ -f .board/check.sh ]; then echo '.board/check.sh present'; else echo 'No .board/check.sh: create a template with pi-board init and commit it'; exit 1; fi"]
+    toolchain         [label="Toolchain", shape=parallelogram, phase="plan", max_retries=0, script="if [ -f .board/check.sh ]; then echo '.board/check.sh present'; else echo 'No .board/check.sh: create a template with pi-fab init and commit it'; exit 1; fi"]
     preflight_compile [label="Preflight Compile", shape=parallelogram, phase="plan", max_retries=0, script="if [ -f .board/build.sh ]; then sh .board/build.sh 2>&1; else echo 'No .board/build.sh, compile preflight skipped'; fi"]
     preflight_lint    [label="Preflight Lint", shape=parallelogram, phase="plan", max_retries=0, script="if [ -f .board/lint.sh ]; then sh .board/lint.sh 2>&1; else echo 'No .board/lint.sh, lint preflight skipped'; fi"]
     fix_lints         [label="Fix Lints", phase="plan", prompt="The preflight lint step failed. Read the lint output from context and fix all lint warnings.", reasoning_effort="xhigh", max_visits=3]

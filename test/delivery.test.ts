@@ -22,7 +22,7 @@ after(() => {
  * deliver-pr, a red CI (label ci_red) goes to a fix stage with max_visits=1, then back to pr
  */
 function deliveryFile(): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-delivery-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-delivery-")));
   roots.push(dir);
   const path = join(dir, "deliver.fabro");
   writeFileSync(
@@ -122,7 +122,7 @@ describe("delivery: attached at load time", () => {
     assert.match(load.diagnostics.map((d) => `${d.level}: ${d.message}`).join("\n"), /^warning: Delivery as PR\/MR unavailable/);
   });
 
-  it("the New Run dialog and pi-board check see the workflow without delivery", () => {
+  it("the New Run dialog and pi-fab check see the workflow without delivery", () => {
     assert.equal(loadWorkflowFile(join(BUNDLED_WORKFLOWS, "quick.fabro")).workflow!.delivery, undefined);
   });
 
@@ -407,7 +407,7 @@ describe("delivery: load edge cases", () => {
   });
 
   it("a sub-workflow with pull_request=true and its own delivery gets one warning, not two", () => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-delivery-")));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-delivery-")));
     roots.push(dir);
     writeFileSync(
       join(dir, "child.fabro"),
@@ -429,7 +429,7 @@ describe("delivery: load edge cases", () => {
   });
 
   it("pull_request=true in the delivery file itself is reported as ignored", () => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-delivery-")));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-delivery-")));
     roots.push(dir);
     const path = join(dir, "deliver.fabro");
     writeFileSync(path, `digraph D { graph [pull_request=true] start [shape=Mdiamond] exit [shape=Msquare] start -> exit }`);
@@ -439,7 +439,7 @@ describe("delivery: load edge cases", () => {
   });
 
   it("pull_request=true in a sub-workflow is reported as ignored", () => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-delivery-")));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-delivery-")));
     roots.push(dir);
     writeFileSync(join(dir, "child.fabro"), WORK(", pull_request=true"));
     writeFileSync(
@@ -454,7 +454,7 @@ describe("delivery: load edge cases", () => {
   });
 
   it("a directory instead of a delivery file is a warning, not a crash", () => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-board-delivery-")));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-delivery-")));
     roots.push(dir);
     const load = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "quick.fabro"), dir);
     assert.equal(load.workflow!.delivery, undefined);

@@ -2,7 +2,7 @@
 // the time budget is used up or a stop is requested (key f on the card).
 // Every green check publishes a version (tag run/<id>/v<n>); the last one is merged.
 // A mix of Fabro's goal (audit) and tikitaka-live-delivery (budget, versions).
-// budget, budget_steer, version and internal.* are pi-board extensions, not a Fabro standard.
+// budget, budget_steer, version and internal.* are pi-fab extensions, not a Fabro standard.
 //
 // Model via Kiro (extension pi-provider-kiro), add to graph [...]:
 //   model_stylesheet="* { model: kiro/claude-sonnet-5-5; reasoning_effort: high; } #audit { model: kiro/claude-opus-5-5; }"

@@ -1,4 +1,4 @@
-// Which pi resources (extensions, skills, MCP) an LLM node gets. pi-board's own attributes,
+// Which pi resources (extensions, skills, MCP) an LLM node gets. pi-fab's own attributes,
 // not a Fabro standard:
 //
 //   pi.extensions = "all" | "none" | "<path>, builtin:<name>, …"

@@ -58,7 +58,7 @@ export function render(text: string, scope: TemplateScope, quote?: (value: strin
 const PLACEHOLDER_AT = new RegExp(PLACEHOLDER_RE.source, "y");
 
 /**
- * Placeholders that stand inside '…' or "…" in a shell script. pi-board quotes every placeholder
+ * Placeholders that stand inside '…' or "…" in a shell script. pi-fab quotes every placeholder
  * value itself (shellQuote); inside quotes that quoting is undone: in "…" the single quotes are
  * literal, and '{{ x }}' becomes ''value'', i.e. the value unquoted. $(…) in the value then runs.
  * A simple scanner for sh: quotes, backslash escapes and # comments; it does not know heredocs

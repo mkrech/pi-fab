@@ -4,9 +4,9 @@
 #     stage resolves them in place; outcome failed with preferred_next_label "conflicts" and the
 #     files in context_updates.conflict_files
 #   anything else (not a git repo, base missing, a merge already in progress): FAIL line, exit 1
-base=$PI_BOARD_BASE_BRANCH
+base=$PI_FAB_BASE_BRANCH
 if [ -z "$base" ]; then
-  echo "FAIL: PI_BOARD_BASE_BRANCH is not set"
+  echo "FAIL: PI_FAB_BASE_BRANCH is not set"
   exit 1
 fi
 if ! git rev-parse --verify -q "$base^{commit}" >/dev/null; then
@@ -25,7 +25,7 @@ fi
 behind=$(git rev-list --count "HEAD..$base")
 echo "Merging $behind commit(s) of $base into $(git rev-parse --abbrev-ref HEAD)"
 git log --oneline "HEAD..$base" | head -20
-if git -c user.name=pi-board -c user.email=pi-board@localhost merge --no-edit --no-stat -m "pi-board: merge $base into the run" "$base" 2>&1; then
+if git -c user.name=pi-fab -c user.email=pi-fab@localhost merge --no-edit --no-stat -m "pi-fab: merge $base into the run" "$base" 2>&1; then
   echo "Merged $base without conflicts"
   echo '{"outcome":"succeeded"}'
   exit 0

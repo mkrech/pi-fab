@@ -1,10 +1,10 @@
-// pi extension (pi-board.ts): control running pi-boards from a pi session.
+// pi extension (pi-fab.ts): control running pi-fabs from a pi session.
 //   board_status        tool: the boards, their runs, the questions waiting for an answer, the backlog
 //   board_answer        tool: answer a run's open question (human gate or dialog of a pi extension)
 //   board_start_ticket  tool: start a run for a backlog ticket, after the user confirms it in pi
 //   /board              command: the same overview as board_status, one line per run and ticket
 // While the session runs, the footer shows the boards' state, and every new question is announced.
-// Boards are found through their control sockets (src/control/), so any pi-board started anywhere
+// Boards are found through their control sockets (src/control/), so any pi-fab started anywhere
 // on this machine is reachable.
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -15,7 +15,7 @@ import { BoardClient, type FoundBoard, findBoards } from "../src/control/client.
 import { type BoardInfo, type RunSummary, type TicketSummary, boardLabels, matchesBoard, socketDir } from "../src/control/protocol.ts";
 
 const SCAN_INTERVAL_MS = 3000;
-const STATUS_KEY = "pi-board";
+const STATUS_KEY = "pi-fab";
 /** Stage output per question in the overview; board_status with run shows all of it */
 const DETAILS_PREVIEW = 600;
 
@@ -51,7 +51,7 @@ function boardHead(info: BoardInfo, label: string, runs: RunSummary[]): string {
   const where = info.demo ? "simulated runs" : info.repo;
   const running = runs.filter((r) => r.status === "running").length;
   const waiting = runs.filter((r) => r.status === "waiting").length;
-  return `pi-board ${label} · ${where} · ${runs.length} run(s), ${running} running, ${waiting} waiting`;
+  return `pi-fab ${label} · ${where} · ${runs.length} run(s), ${running} running, ${waiting} waiting`;
 }
 
 function ticketState(t: TicketSummary): string {
@@ -113,7 +113,7 @@ async function backlogOf(client: BoardClient): Promise<TicketSummary[]> {
   }
 }
 
-const NO_BOARD = "No pi-board is running. Start one in another terminal: pi-board <repo> (or pi-board --demo).";
+const NO_BOARD = "No pi-fab is running. Start one in another terminal: pi-fab <repo> (or pi-fab --demo).";
 
 /** The running boards with their names, narrowed to the ones matching query (if given) */
 async function boardsWithLabels(query?: string): Promise<{ boards: (FoundBoard & { label: string })[]; error?: string }> {
@@ -127,12 +127,12 @@ async function boardsWithLabels(query?: string): Promise<{ boards: (FoundBoard &
   const exact = all.filter((b) => b.label.toLowerCase() === q);
   const boards = exact.length > 0 ? exact : all.filter((b) => matchesBoard(b.info, b.label, query));
   if (boards.length > 0) return { boards };
-  return { boards, error: `No running pi-board matches "${query}". Running: ${all.map((b) => b.label).join(", ")}` };
+  return { boards, error: `No running pi-fab matches "${query}". Running: ${all.map((b) => b.label).join(", ")}` };
 }
 
 export default function (pi: ExtensionAPI) {
-  // pi sessions started by pi-board itself (the agents of a run) must not control the board
-  if (process.env.PI_BOARD === "1") return;
+  // pi sessions started by pi-fab itself (the agents of a run) must not control the board
+  if (process.env.PI_FAB === "1") return;
 
   // ---------------------------------------------------------------- Live connection for the footer
 
@@ -175,10 +175,10 @@ export default function (pi: ExtensionAPI) {
     for (const r of fresh) announced.add(r.question!.id);
     if (fresh.length === 1) {
       const r = fresh[0]!;
-      uiCtx?.ui.notify(`pi-board ${labelOf(w)} #${r.id} waits: ${r.question!.title} (${r.title})`, "info");
+      uiCtx?.ui.notify(`pi-fab ${labelOf(w)} #${r.id} waits: ${r.question!.title} (${r.title})`, "info");
     } else if (fresh.length > 1) {
       const list = fresh.map((r) => `#${r.id} ${r.question!.title} (${r.title})`).join("; ");
-      uiCtx?.ui.notify(`pi-board ${labelOf(w)}: ${fresh.length} questions wait: ${list}`, "info");
+      uiCtx?.ui.notify(`pi-fab ${labelOf(w)}: ${fresh.length} questions wait: ${list}`, "info");
     }
     updateFooter();
   };
@@ -246,7 +246,7 @@ export default function (pi: ExtensionAPI) {
           if (run && !runs.some((r) => r.id === run)) return undefined;
           return compact ? formatBoardCompact(b.info, b.label, runs, tickets) : formatBoard(b.info, b.label, runs, run, tickets);
         } catch (err) {
-          return `pi-board ${b.label}: ${(err as Error).message}`;
+          return `pi-fab ${b.label}: ${(err as Error).message}`;
         }
       }),
     );
@@ -258,13 +258,13 @@ export default function (pi: ExtensionAPI) {
     name: "board_status",
     label: "Board status",
     description:
-      "Show the running pi-boards (Kanban boards that run Fabro workflows with pi): their runs, the column " +
+      "Show the running pi-fabs (Kanban boards that run Fabro workflows with pi): their runs, the column " +
       "(Working, Pending, Verify, Merge), the open questions with the options to answer them, and the backlog " +
       "(open tickets: ready, blocked by other tickets, or waiting for a human). " +
       "Pass run to see one run with the full context of its question, or ticket to read one ticket in full.",
-    promptSnippet: "Show pi-board runs, the questions waiting for an answer and the backlog of tickets",
+    promptSnippet: "Show pi-fab runs, the questions waiting for an answer and the backlog of tickets",
     promptGuidelines: [
-      "Use board_status when the user asks about pi-board, its runs, gates, tickets or what waits for them.",
+      "Use board_status when the user asks about pi-fab, its runs, gates, tickets or what waits for them.",
     ],
     parameters: Type.Object({
       board: Type.Optional(Type.String({ description: "Board name as shown (e.g. app, work/app, demo 2), repo name or path; default: all running boards" })),
@@ -282,12 +282,12 @@ export default function (pi: ExtensionAPI) {
     name: "board_answer",
     label: "Board answer",
     description:
-      "Answer the open question of a pi-board run: a human gate of the workflow (e.g. \"Accept plan?\") or a " +
+      "Answer the open question of a pi-fab run: a human gate of the workflow (e.g. \"Accept plan?\") or a " +
       "dialog of a pi extension. Give choice (shortcut key, option text) and/or text (free text, or a note " +
       "along with the choice that the run passes on).",
-    promptSnippet: "Answer a pi-board run's open question (gate)",
+    promptSnippet: "Answer a pi-fab run's open question (gate)",
     promptGuidelines: [
-      "Use board_answer only with the answer the user asked for; never decide a pi-board gate on your own.",
+      "Use board_answer only with the answer the user asked for; never decide a pi-fab gate on your own.",
       "Before board_answer, check the options with board_status unless the user named one exactly.",
       "Pass the user's note to board_answer verbatim in text: the run passes it on to the agent as written.",
     ],
@@ -364,7 +364,7 @@ export default function (pi: ExtensionAPI) {
 
   async function ticketText(query: string, boardQuery?: string): Promise<string> {
     const { board, ticket } = await findTicketBoard(query, boardQuery);
-    const head = [`pi-board ${board.label} · ${formatTicket(ticket).trim()}`, `  file: ${ticket.path}`];
+    const head = [`pi-fab ${board.label} · ${formatTicket(ticket).trim()}`, `  file: ${ticket.path}`];
     if (ticket.startBlocker) head.push(`  cannot start: ${ticket.startBlocker}`);
     return `${head.join("\n")}\n\n${ticket.text ?? ""}`;
   }
@@ -373,10 +373,10 @@ export default function (pi: ExtensionAPI) {
     name: "board_start_ticket",
     label: "Board start ticket",
     description:
-      "Start a run for a ticket in a pi-board's backlog: the workflow implement-ticket implements it, runs the checks, " +
+      "Start a run for a ticket in a pi-fab's backlog: the workflow implement-ticket implements it, runs the checks, " +
       "reviews it against the acceptance criteria and marks it resolved; the user merges it on the board. " +
       "Asks the user to confirm in pi first. Only tickets that are ready (not blocked, ready-for-agent, committed, no run yet) can start.",
-    promptSnippet: "Start a run for a pi-board backlog ticket (asks the user first)",
+    promptSnippet: "Start a run for a pi-fab backlog ticket (asks the user first)",
     promptGuidelines: [
       "Use board_start_ticket only when the user asks to start or work on a ticket; never start tickets on your own.",
       "Before board_start_ticket, check with board_status that the ticket is startable unless the user named it exactly.",
@@ -400,7 +400,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerCommand("board", {
-    description: "pi-board: runs and open questions of the running boards",
+    description: "pi-fab: runs and open questions of the running boards",
     handler: async (args, ctx) => {
       const text = await overview(args.trim() || undefined, undefined, true);
       ctx.ui.notify(text, "info");

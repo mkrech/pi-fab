@@ -42,7 +42,7 @@ describe("placeholdersInShellQuotes", () => {
 
 describe("why quoted placeholders are dangerous", () => {
   async function exec(script: string, task: string): Promise<string> {
-    const cwd = mkdtempSync(join(tmpdir(), "pi-board-quote-"));
+    const cwd = mkdtempSync(join(tmpdir(), "pi-fab-quote-"));
     const rendered = render(script, { inputs: { task }, vars: {} }, shellQuote);
     const result = await runShell({ cwd, script: rendered, language: "shell", signal: new AbortController().signal, onOutput: () => {} });
     return result.output.trim();
@@ -57,7 +57,7 @@ describe("why quoted placeholders are dangerous", () => {
   });
 });
 
-describe("pi-board check warns about quoted placeholders", () => {
+describe("pi-fab check warns about quoted placeholders", () => {
   it("in a command node", () => {
     const { diagnostics } = loadWorkflowSource(`
       digraph Q { graph [goal="{{ inputs.task }}"]

@@ -13,7 +13,7 @@ after(() => {
 });
 
 function boardDir(): string {
-  const d = mkdtempSync(join(tmpdir(), "pi-board-lock-"));
+  const d = mkdtempSync(join(tmpdir(), "pi-fab-lock-"));
   dirs.push(d);
   return join(d, ".board");
 }

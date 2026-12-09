@@ -1,4 +1,4 @@
-// Control protocol: a running pi-board serves its RunManager on a Unix socket, so other programs
+// Control protocol: a running pi-fab serves its RunManager on a Unix socket, so other programs
 // (the pi extension in extension/) can read the board and act on it.
 //
 // Framing: one JSON object per line, both directions.
@@ -6,7 +6,7 @@
 //   response  {"id": 1, "result": ...}  or  {"id": 1, "error": {"message": "..."}}
 //   event     {"event": "runs", "runs": [...]}   (after "subscribe", on every change)
 //
-// Sockets live in one directory for all boards (default ~/.pi-board/boards, PI_BOARD_SOCKET_DIR),
+// Sockets live in one directory for all boards (default ~/.pi-fab/boards, PI_FAB_SOCKET_DIR),
 // one per repo, so a client finds every running board by listing it. Directory 0700, socket 0600.
 
 import { createHash } from "node:crypto";
@@ -23,7 +23,7 @@ export const PROTOCOL_VERSION = 1;
 const MAX_DETAILS = 4000;
 
 export function socketDir(): string {
-  return process.env.PI_BOARD_SOCKET_DIR || join(homedir(), ".pi-board", "boards");
+  return process.env.PI_FAB_SOCKET_DIR || join(homedir(), ".pi-fab", "boards");
 }
 
 /** Socket of the board for a repo: readable name plus a hash of the full path */

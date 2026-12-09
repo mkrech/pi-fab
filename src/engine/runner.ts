@@ -811,7 +811,7 @@ export class WorkflowRunner {
     const versions = (this.state.versions ??= []);
     const n = versions.length + 1;
     try {
-      await this.executors.checkpoint?.(this.state.worktree, `pi-board(${this.state.id}): v${n}`);
+      await this.executors.checkpoint?.(this.state.worktree, `pi-fab(${this.state.id}): v${n}`);
       const head = await this.executors.head(this.state.worktree);
       const last = versions.at(-1);
       if (last && last.commit === head) {
@@ -1166,7 +1166,7 @@ export class WorkflowRunner {
       ...(resourceArgs.length > 0 ? { resourceArgs } : {}),
       ...(resumeFile ? { resumeSessionFile: resumeFile } : {}),
       env: this.runEnv(),
-      sessionName: `pi-board · ${this.state.title} · ${threadKey ?? node.id}`,
+      sessionName: `pi-fab · ${this.state.title} · ${threadKey ?? node.id}`,
       onLog: (entry) => this.log(entry),
       onStats: (stats) => this.updateStats(threadKey ?? `${node.id}#${stage.visit}`, stats),
       onUiRequest: (request) => this.handleUiRequest(this.state.currentNode ?? node.id, this.state.history.at(-1) ?? stage, request),
@@ -1285,20 +1285,20 @@ export class WorkflowRunner {
 
   // ---------------------------------------------------------------- Helpers
 
-  /** Environment for commands and pi: run, title, branch and base branch (e.g. for git diff "$PI_BOARD_BASE_BRANCH"...HEAD) */
+  /** Environment for commands and pi: run, title, branch and base branch (e.g. for git diff "$PI_FAB_BASE_BRANCH"...HEAD) */
   private runEnv(): Record<string, string> {
     return {
-      PI_BOARD_RUN_ID: this.state.id,
-      PI_BOARD_TITLE: this.state.title,
-      PI_BOARD_BRANCH: this.state.branch,
-      PI_BOARD_BASE_BRANCH: this.state.baseBranch,
+      PI_FAB_RUN_ID: this.state.id,
+      PI_FAB_TITLE: this.state.title,
+      PI_FAB_BRANCH: this.state.branch,
+      PI_FAB_BASE_BRANCH: this.state.baseBranch,
     };
   }
 
   private async checkpoint(node: WorkflowNode): Promise<void> {
     if (!this.executors.checkpoint) return;
     try {
-      const committed = await this.executors.checkpoint(this.state.worktree, `pi-board(${this.state.id}): ${node.id} #${this.state.visits[node.id] ?? 1}`);
+      const committed = await this.executors.checkpoint(this.state.worktree, `pi-fab(${this.state.id}): ${node.id} #${this.state.visits[node.id] ?? 1}`);
       if (committed) this.log({ kind: "info", text: `Checkpoint committed after ${node.id}` });
     } catch (err) {
       this.log({ kind: "error", text: `Checkpoint failed: ${(err as Error).message}` });

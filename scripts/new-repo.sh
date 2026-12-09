@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Set up a git repo for pi-board: a new one (with a project skeleton) or an existing one.
+# Set up a git repo for pi-fab: a new one (with a project skeleton) or an existing one.
 #
 #   scripts/new-repo.sh <dir> [--python | --node | --plain] [--description TEXT]
 #
 # New or empty directory: git init (branch main), README, .gitignore and the project file for the
-# stack (pyproject.toml or package.json), first commit, then `pi-board init` and a second commit.
-# Existing repo with commits: only `pi-board init` and a commit of .board/ (the working tree must be
+# stack (pyproject.toml or package.json), first commit, then `pi-fab init` and a second commit.
+# Existing repo with commits: only `pi-fab init` and a commit of .board/ (the working tree must be
 # clean, nothing else is touched). Afterwards it prints how to start the board and pi.
 
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BOARD="$HERE/bin/pi-board.ts"
-EXTENSION="$HERE/extension/pi-board.ts"
+BOARD="$HERE/bin/pi-fab.ts"
+EXTENSION="$HERE/extension/pi-fab.ts"
 
 usage() {
   sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
@@ -51,26 +51,26 @@ done
 # ---------------------------------------------------------------- Prerequisites
 
 command -v git >/dev/null || die "git not found"
-command -v node >/dev/null || die "node not found (pi-board needs Node >= 22.18)"
+command -v node >/dev/null || die "node not found (pi-fab needs Node >= 22.18)"
 node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=18)?0:1)' ||
-  die "Node $(node --version) is too old, pi-board needs >= 22.18"
+  die "Node $(node --version) is too old, pi-fab needs >= 22.18"
 git_version="$(git --version | sed -E 's/[^0-9]*([0-9]+)\.([0-9]+).*/\1 \2/')"
 read -r git_major git_minor <<<"$git_version"
 if [ "$git_major" -lt 2 ] || { [ "$git_major" -eq 2 ] && [ "$git_minor" -lt 38 ]; }; then
-  die "git $git_major.$git_minor is too old, pi-board needs >= 2.38"
+  die "git $git_major.$git_minor is too old, pi-fab needs >= 2.38"
 fi
 if [ ! -d "$HERE/node_modules/@earendil-works/pi-tui" ]; then
-  echo "Installing pi-board's dependencies (npm install in $HERE) …"
+  echo "Installing pi-fab's dependencies (npm install in $HERE) …"
   (cd "$HERE" && npm install --no-fund --no-audit >/dev/null) || die "npm install in $HERE failed"
 fi
 command -v pi >/dev/null || echo "Note: pi not found in PATH. The board needs it for real runs (--demo works without)."
 
-# Commit with the configured author; without one (e.g. CI) as "pi-board", without changing the config
+# Commit with the configured author; without one (e.g. CI) as "pi-fab", without changing the config
 commit() {
   if git config user.name >/dev/null && git config user.email >/dev/null; then
     git commit -q -m "$1"
   else
-    git -c user.name=pi-board -c user.email=pi-board@localhost commit -q -m "$1"
+    git -c user.name=pi-fab -c user.email=pi-fab@localhost commit -q -m "$1"
   fi
 }
 
@@ -96,7 +96,7 @@ if ! $existing; then
   stack="${stack:-plain}"
   [ -d .git ] || git init -q -b main
 
-  printf '# %s\n\n%s\n' "$name" "${description:-Project run with pi-board.}" >README.md
+  printf '# %s\n\n%s\n' "$name" "${description:-Project run with pi-fab.}" >README.md
   case "$stack" in
     python)
       printf '__pycache__/\n*.pyc\n.venv/\n.pytest_cache/\n' >.gitignore
@@ -126,14 +126,14 @@ EOF
   echo "Created repo $dir ($stack)"
 fi
 
-# ---------------------------------------------------------------- pi-board
+# ---------------------------------------------------------------- pi-fab
 
 node "$BOARD" init "$dir" | sed 's/^/  /'
 git add .board
 if git diff --cached --quiet; then
   echo "Nothing new in .board/ to commit."
 else
-  commit "pi-board setup"
+  commit "pi-fab setup"
   echo "Committed .board/ (workflows and check.sh)"
 fi
 

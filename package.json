@@ -1,5 +1,5 @@
 {
-  "name": "pi-board",
+  "name": "pi-fab",
   "version": "0.1.0",
   "description": "Kanban TUI that runs Fabro workflows (DOT) with the pi coding agent",
   "keywords": [
@@ -9,21 +9,21 @@
   "private": true,
   "license": "MIT",
   "bin": {
-    "pi-board": "./bin/pi-board.ts"
+    "pi-fab": "./bin/pi-fab.ts"
   },
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "start": "node bin/pi-board.ts",
-    "demo": "node bin/pi-board.ts --demo",
-    "check": "node bin/pi-board.ts check",
+    "start": "node bin/pi-fab.ts",
+    "demo": "node bin/pi-fab.ts --demo",
+    "check": "node bin/pi-fab.ts check",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "pi": {
     "extensions": [
-      "./extension/pi-board.ts"
+      "./extension/pi-fab.ts"
     ]
   },
   "dependencies": {

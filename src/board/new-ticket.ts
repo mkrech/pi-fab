@@ -173,9 +173,9 @@ export async function createTicket(repo: string, ticket: NewTicket, options: { n
   if (blocker) return { ...created, committed: false, notCommittedReason: `${blocker}; commit ${path} yourself` };
   try {
     await git(repo, ["add", "--", path]);
-    // the person's ticket: their configured author; pi-board only as a fallback
-    const author = await hasAuthor(repo) ? [] : ["-c", "user.name=pi-board", "-c", "user.email=pi-board@localhost"];
-    await git(repo, [...author, "commit", "-q", "--no-verify", "--only", "-m", `pi-board: add ticket ${feature}/${number}: ${title}`, "--", path]);
+    // the person's ticket: their configured author; pi-fab only as a fallback
+    const author = await hasAuthor(repo) ? [] : ["-c", "user.name=pi-fab", "-c", "user.email=pi-fab@localhost"];
+    await git(repo, [...author, "commit", "-q", "--no-verify", "--only", "-m", `pi-fab: add ticket ${feature}/${number}: ${title}`, "--", path]);
     return { ...created, committed: true };
   } catch (err) {
     const message = ((err as { stderr?: string }).stderr || (err as Error).message).trim().split("\n")[0];
