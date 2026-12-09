@@ -40,30 +40,42 @@ You need Node ≥ 22.18, git ≥ 2.38 (for `git merge-tree --write-tree`), and a
 npm install -g pi-fab           # the pi-fab command
 pi install npm:pi-fab           # optional: control running boards from pi, see Control from pi
 
-pi-fab --demo                   # simulated runs, no pi, no tokens
-pi-fab init ~/my-repo           # set up a repo step by step (creates it if needed)
-pi-fab ~/my-repo                # open the board for a repo
+pi-fab --demo                   # look around first: simulated runs, no pi, no tokens
+```
+
+### Your first project
+
+```bash
+pi-fab init ~/calc              # set up the repo step by step (creates it if needed)
+pi-fab ~/calc                   # open the board
 ```
 
 `pi-fab init` walks through the setup and asks before it changes anything:
 
-1. **Git repository**: uses the repo it finds, or offers to create one (`git init`, branch `main`). An empty directory gets a project skeleton (`node`, `python` or `plain`), a directory with files gets them as the first commit.
-2. **pi-fab files**: copies the example workflows to `.board/workflows/` and writes a template `.board/check.sh` for the detected stack. Existing files are kept.
-3. **check.sh**: shows the template. Every run's checks call it, and it fails without tests, so adapt it to your project.
-4. **Commit**: commits `.board/` and nothing else, because runs only see committed files.
-
-`pi-fab init --yes` takes every default without asking (`--node`, `--python` or `--plain` choose the skeleton). Without a terminal and without `--yes`, `init` only copies the files into an existing repo.
-
-From a checkout of this repo, `npm install` and then `node bin/pi-fab.ts` instead of `pi-fab` (or `npm link` for the command).
-
-In a checkout, a script can also set up a repo, new with a project skeleton or existing (only `.board/` is added and committed):
-
-```bash
-scripts/new-repo.sh ~/calc --python --description "Calculator CLI"   # or --node, --plain
-scripts/new-repo.sh ~/my-repo                                         # existing repo, clean working tree
+```
+1. Git repository
+  ? No git repository in /Users/you/calc. Create one there? [Y/n]
+  ? Project type for the skeleton (project file, README, .gitignore)
+    1) node  2) python  3) plain (default): 2
+  created: /Users/you/calc (branch main, python skeleton, first commit)
+2. pi-fab files
+  .board/workflows/: 31 file(s) created
+  .board/check.sh: created (template for python)
+3. .board/check.sh: every run's checks call it; it fails without tests. Adapt it to your project:
+  …
+4. Commit
+  ? Commit .board/ now? Runs only see committed files. [Y/n]
+  committed .board/ (only .board/, nothing else in the repo).
 ```
 
-It checks Node and git, installs pi-fab's dependencies if needed, runs `pi-fab init`, commits, and prints how to start the board and pi with the [board extension](#control-from-pi).
+1. **Git repository**: uses the repo it finds, or offers to create one (`git init`, branch `main`). An empty directory gets a project skeleton (`node`, `python` or `plain`), a directory with files gets them as the first commit, and a repo without commits gets its first one.
+2. **pi-fab files**: copies the example workflows to `.board/workflows/` and writes a template `.board/check.sh` for the detected stack (Node, Python, Rust, Go). Files that exist are kept, so running `init` again only adds what is missing.
+3. **check.sh**: shows the template. Every run's checks call it, and it fails without tests, so adapt it to your project.
+4. **Commit**: commits `.board/` and nothing else; other changes in the repo stay as they are.
+
+`pi-fab init --yes` takes every default without asking, `--node`, `--python` or `--plain` choose the skeleton, e.g. `pi-fab init --yes --python ~/calc`. Without a terminal and without `--yes`, `init` only copies the files into an existing repo.
+
+On the board, `n` writes a ticket to the backlog and `s` starts a run for it; from pi you can ask for the same (see [Control from pi](#control-from-pi)). The keys are listed under [Controls](#controls).
 
 Requirements in the repo:
 
@@ -90,8 +102,8 @@ Only one pi-fab instance runs per repo (lock `.board/lock`); within it, any numb
 By default each run gets a worktree next to the repo (`../<repo>-run-<id>`). To keep the parent directory clean, choose another directory with `--worktrees <dir>` or the environment variable `PI_FAB_WORKTREES` (the option wins):
 
 ```bash
-node bin/pi-fab.ts ~/my-repo --worktrees ~/worktrees     # ~/worktrees/my-repo-run-<id>
-PI_FAB_WORKTREES=.worktrees node bin/pi-fab.ts ~/my-repo   # inside the repo
+pi-fab ~/my-repo --worktrees ~/worktrees           # ~/worktrees/my-repo-run-<id>
+PI_FAB_WORKTREES=.worktrees pi-fab ~/my-repo         # inside the repo
 ```
 
 Relative paths are relative to the repo; `--worktrees=<dir>` works too. A directory inside the repo is added to the repo's `info/exclude` (for `.` the pattern `/<repo>-run-*/`), so it does not appear as untracked. The setting applies to new runs; existing runs keep their worktree.
@@ -204,6 +216,8 @@ The first column shows the repo's tickets: Markdown files in `.scratch/<feature>
 
 `n` creates a ticket on the board in the same format, at the next free number of its feature: the selected ticket's feature, else the folder whose tickets changed last, else `.scratch/backlog/`; `←→` in the Feature field goes through the existing ones, a new name makes a new folder. The board commits only that file (`git commit --only`, with your git author), so other changes in the main checkout stay as they are; while a merge or rebase is in progress there, it writes the file but does not commit it. Criteria and blockers are optional; longer text can be added to the Markdown file afterwards, the board reads it again.
 
+From pi, ask for a ticket in your own words ("add a ticket: pow command, depends on 02"): the tool `board_create_ticket` fills in title, what to build, acceptance criteria and blockers, shows the ticket for you to confirm, and the running board writes and commits it exactly as `n` does. Several dependent tickets are created in order, each naming the numbers of the earlier ones as blockers. Tickets from Matt Pocock's `/to-tickets` land in the same place; commit them before a run.
+
 Tickets with `Status: resolved`, `done`, `closed` or `wontfix` are done: they leave the backlog and no longer block others. Ready tickets come first, then waiting ones, then blocked ones, each by feature and number. `⏎` shows a ticket as Markdown with its blockers, `/` filters tickets too. A card marked "not committed" is new or changed in the main checkout: runs work in worktrees and see only committed files, so commit tickets before working on them. The board reads the files again every two seconds.
 
 ## From spec to code
@@ -291,7 +305,7 @@ What the planning and implementation workflows do in detail:
 - **`create-plan-from-task`** shares prompt and check script with `create-plan`. Without a spec, nobody asks questions: the assumptions are in the plan under "Open points", read them at merge time.
 - **`implement-plan`** stops right at `toolchain` without `.board/check.sh`. `.board/build.sh` and `.board/lint.sh` are optional; without them the preflight checks are skipped. `verify` first merges in the base branch (on conflicts it aborts, `fixup` resolves them), then build, lint and check. The two simplify rounds use the same prompt; which models they use is set in the stylesheet.
 
-You can validate a workflow with `node bin/pi-fab.ts check <file>`; errors are also shown in the "New Run" dialog, which then refuses to start. Known gaps (e.g. parallel nodes) and design decisions are in [docs/decisions.md](docs/decisions.md).
+You can validate a workflow with `pi-fab check <file>`; errors are also shown in the "New Run" dialog, which then refuses to start. Known gaps (e.g. parallel nodes) and design decisions are in [docs/decisions.md](docs/decisions.md).
 
 ### Sub-workflows
 
@@ -436,6 +450,8 @@ The RunManager loads the workflow, creates the worktree and starts a `WorkflowRu
 
 ## Development
 
+From a checkout of this repo: `npm install`, then `node bin/pi-fab.ts` instead of `pi-fab` (or `npm link` for the command, which then runs the sources), and `pi install ./pi-fab` for the extension.
+
 ```bash
 npm test                    # node --test: parser, engine, workflows, scripts and merges with real git, backlog, update, control socket, extension, TUI views
 npm run typecheck           # tsc
@@ -456,7 +472,7 @@ node scripts/e2e.ts         # quick workflow with real pi in a throwaway repo
 | `src/control/` | control socket: protocol, server (in the board process), client |
 | `bin/pi-fab.js` | the `pi-fab` command: runs `dist/` when installed from npm (Node strips no types under `node_modules`), the sources in a checkout |
 | `extension/` | pi extension: `board_status`, `board_answer`, `board_start_ticket`, `board_create_ticket`, `/board`, footer and notifications |
-| `scripts/new-repo.sh` | set up a new or existing repo for pi-fab (see [Quick start](#quick-start)) |
+| `scripts/new-repo.sh` | older script version of `pi-fab init --yes` for a checkout (`scripts/new-repo.sh ~/calc --python`) |
 | `examples/workflows/` | example workflows, `prompts/`, `scripts/` and the building blocks `lib/deliver-pr.dot` (delivery) and `lib/update.dot` (update with the base) |
 | `docs/` | `decisions.md` (deviations from Fabro), `ideas.md` (ideas without order), `architecture.svg` |
 
