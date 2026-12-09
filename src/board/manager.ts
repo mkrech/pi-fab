@@ -12,7 +12,7 @@ import type { Executors, LogEntry, QuestionAnswer, RunState } from "../engine/ty
 import * as gitOps from "../exec/git.ts";
 import { type LockInfo, acquireLock } from "./lock.ts";
 import { createLocalExecutors } from "../exec/local.ts";
-import { DELIVERY_UNAVAILABLE, type LoadResult, UPDATE_UNAVAILABLE, deliveryUnavailableReason, isFile, loadRunWorkflow, loadWorkflowFile } from "../workflow/load.ts";
+import { DELIVERY_UNAVAILABLE, type LoadResult, UPDATE_UNAVAILABLE, deliveryUnavailableReason, isFile, loadRunWorkflow, loadWorkflowFile, workflowFile } from "../workflow/load.ts";
 import { hasErrors } from "../workflow/validate.ts";
 import { placeholders } from "../workflow/template.ts";
 import { type Workflow, bool, parseDuration, str } from "../workflow/model.ts";
@@ -278,7 +278,7 @@ export class RunManager {
     const scan = (dir: string, bundled: boolean) => {
       if (!existsSync(dir)) return;
       for (const file of readdirSync(dir).sort()) {
-        if (!file.endsWith(".fabro") && !file.endsWith(".dot")) continue;
+        if (!file.endsWith(".dot") && !file.endsWith(".fabro")) continue;
         if (bundled && repoNames.has(stem(file))) continue;
         if (!bundled) repoNames.add(stem(file));
         const path = join(dir, file);
@@ -455,7 +455,7 @@ export class RunManager {
     if (inUpdate(s)) {
       const load = loadRunWorkflow(s.workflowPath, this.deliveryPath(), this.updatePath());
       if (load.workflow?.update !== s.context[UPDATE_NODE_KEY]) {
-        return `The run stopped in its update with ${s.baseBranch}, which cannot continue: lib/update.fabro is missing or changed; use u to start the update again`;
+        return `The run stopped in its update with ${s.baseBranch}, which cannot continue: lib/update.dot is missing or changed; use u to start the update again`;
       }
     }
     return undefined;
@@ -477,10 +477,10 @@ export class RunManager {
     this.startRunner(run, load.workflow);
   }
 
-  /** Update sub-workflow: the repo's .board/workflows/lib/update.fabro, otherwise the bundled one */
+  /** Update sub-workflow: the repo's .board/workflows/lib/update.dot, otherwise the bundled one */
   updatePath(): string {
-    const own = join(this.boardDir, "workflows", "lib", "update.fabro");
-    return isFile(own) ? own : join(BUNDLED_WORKFLOWS, "lib", "update.fabro");
+    const own = workflowFile(join(this.boardDir, "workflows", "lib", "update.dot"));
+    return isFile(own) ? own : join(BUNDLED_WORKFLOWS, "lib", "update.dot");
   }
 
   /**
@@ -494,7 +494,7 @@ export class RunManager {
   }
 
   /**
-   * Bring a finished run up to date with its base branch: runs lib/update.fabro (merge in the
+   * Bring a finished run up to date with its base branch: runs lib/update.dot (merge in the
    * base, an agent resolves conflicts, checks ⇄ fix, review) in the run's worktree and branch.
    */
   async update(id: string): Promise<void> {
@@ -525,7 +525,7 @@ export class RunManager {
     }
     if (!load.workflow.update) {
       const note = load.diagnostics.find((d) => d.message.startsWith(UPDATE_UNAVAILABLE));
-      return { blocker: note?.message ?? `${UPDATE_UNAVAILABLE}: lib/update.fabro not found` };
+      return { blocker: note?.message ?? `${UPDATE_UNAVAILABLE}: lib/update.dot not found` };
     }
     return { run, workflow: load.workflow };
   }
@@ -555,10 +555,10 @@ export class RunManager {
     this.notify();
   }
 
-  /** Delivery sub-workflow: the repo's .board/workflows/lib/deliver-pr.fabro, otherwise the bundled one */
+  /** Delivery sub-workflow: the repo's .board/workflows/lib/deliver-pr.dot, otherwise the bundled one */
   deliveryPath(): string {
-    const own = join(this.boardDir, "workflows", "lib", "deliver-pr.fabro");
-    return isFile(own) ? own : join(BUNDLED_WORKFLOWS, "lib", "deliver-pr.fabro");
+    const own = workflowFile(join(this.boardDir, "workflows", "lib", "deliver-pr.dot"));
+    return isFile(own) ? own : join(BUNDLED_WORKFLOWS, "lib", "deliver-pr.dot");
   }
 
   /** Can this run be delivered as a PR/MR (key p)? Otherwise returns the reason */
@@ -568,7 +568,7 @@ export class RunManager {
   }
 
   /**
-   * Deliver a finished run as a pull/merge request: runs lib/deliver-pr.fabro (push, open the
+   * Deliver a finished run as a pull/merge request: runs lib/deliver-pr.dot (push, open the
    * request, wait for CI ⇄ fix CI) in the run's worktree and branch, like pull_request=true would.
    */
   deliver(id: string): void {

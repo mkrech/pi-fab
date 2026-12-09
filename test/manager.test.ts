@@ -37,7 +37,7 @@ function makeRepo(): string {
   writeFileSync(join(repo, ".board", "check.sh"), "test -f feature.txt\n");
   mkdirSync(join(repo, ".board", "workflows"));
   writeFileSync(
-    join(repo, ".board", "workflows", "mini.fabro"),
+    join(repo, ".board", "workflows", "mini.dot"),
     `digraph Mini {
       graph [goal="{{ inputs.task }}"]
       start [shape=Mdiamond] exit [shape=Msquare]
@@ -94,11 +94,11 @@ describe("RunManager with git", () => {
     assert.ok(workflows.some((w) => w.bundled && w.name === "Quick"), "examples that were not copied stay visible");
 
     // Copying an example into the repo removes the bundled one with the same name from the list
-    writeFileSync(join(repo, ".board", "workflows", "quick.fabro"), readFileSync(join(BUNDLED_WORKFLOWS, "quick.fabro")));
+    writeFileSync(join(repo, ".board", "workflows", "quick.dot"), readFileSync(join(BUNDLED_WORKFLOWS, "quick.dot")));
     const after = manager.listWorkflows().filter((w) => w.name === "Quick");
     assert.equal(after.length, 1);
     assert.equal(after[0]?.bundled, false);
-    rmSync(join(repo, ".board", "workflows", "quick.fabro"));
+    rmSync(join(repo, ".board", "workflows", "quick.dot"));
 
     const state = await manager.createRun(mini.path, "Feature X", { task: "Feature X" });
     assert.equal(state.branch, `run/${state.id}`);
@@ -354,7 +354,7 @@ describe("RunManager with git", () => {
   it("versions: tags in real git, merges only the last version, discarding deletes the tags", async () => {
     const repo = makeRepo();
     writeFileSync(
-      join(repo, ".board", "workflows", "ver.fabro"),
+      join(repo, ".board", "workflows", "ver.dot"),
       `digraph Ver {
         graph [goal="{{ inputs.task }}", budget="30m"]
         start [shape=Mdiamond] exit [shape=Msquare]
@@ -420,7 +420,7 @@ describe("RunManager with git", () => {
     assert.ok(!existsSync(join(repo, "feature.txt")), "nothing merged");
   });
 
-  it("delivers a finished run as PR/MR with p, using the repo's own lib/deliver-pr.fabro", async () => {
+  it("delivers a finished run as PR/MR with p, using the repo's own lib/deliver-pr.dot", async () => {
     const repo = makeRepo();
     // the repo's delivery wins over the bundled one; pr.sh fails once, then reports a PR
     const lib = join(repo, ".board", "workflows", "lib");
@@ -432,14 +432,14 @@ describe("RunManager with git", () => {
         `echo '{"outcome":"succeeded","context_updates":{"pr_url":"https://github.com/o/r/pull/9"}}'\n`,
     );
     writeFileSync(
-      join(lib, "deliver-pr.fabro"),
+      join(lib, "deliver-pr.dot"),
       `digraph D { start [shape=Mdiamond] exit [shape=Msquare]
         pr [script="@pr.sh", output_schema="routing"]
         start -> pr
         pr -> exit [condition="outcome=succeeded"] }`,
     );
     const manager = new RunManager({ repo, executors: fakeExecutors });
-    assert.equal(manager.deliveryPath(), join(lib, "deliver-pr.fabro"));
+    assert.equal(manager.deliveryPath(), join(lib, "deliver-pr.dot"));
     assert.ok(!manager.listWorkflows().some((w) => w.name === "D"), "lib/ is not listed in the dialog");
     const mini = manager.listWorkflows().find((w) => w.name === "Mini")!;
     const state = await manager.createRun(mini.path, "PR", { task: "PR" });
@@ -466,18 +466,18 @@ describe("RunManager with git", () => {
     const repo = makeRepo();
     const lib = join(repo, ".board", "workflows", "lib");
     mkdirSync(lib);
-    writeFileSync(join(lib, "deliver-pr.fabro"), "digraph Broken { start [shape=Mdiamond] }");
+    writeFileSync(join(lib, "deliver-pr.dot"), "digraph Broken { start [shape=Mdiamond] }");
     writeFileSync(
-      join(repo, ".board", "workflows", "auto.fabro"),
-      readFileSync(join(repo, ".board", "workflows", "mini.fabro"), "utf8").replace("digraph Mini {", "digraph Auto {\n      graph [pull_request=true]"),
+      join(repo, ".board", "workflows", "auto.dot"),
+      readFileSync(join(repo, ".board", "workflows", "mini.dot"), "utf8").replace("digraph Mini {", "digraph Auto {\n      graph [pull_request=true]"),
     );
     const manager = new RunManager({ repo, executors: fakeExecutors });
-    const reason = deliveryUnavailableReason(loadRunWorkflow(join(repo, ".board", "workflows", "mini.fabro"), manager.deliveryPath()));
-    assert.match(reason ?? "", /^\/.*deliver-pr\.fabro: .*exit node/, "the path and the error, without a doubled prefix");
+    const reason = deliveryUnavailableReason(loadRunWorkflow(join(repo, ".board", "workflows", "mini.dot"), manager.deliveryPath()));
+    assert.match(reason ?? "", /^\/.*deliver-pr\.dot: .*exit node/, "the path and the error, without a doubled prefix");
 
     // the dialog refuses pull_request=true, createRun too
     const auto = manager.listWorkflows().find((w) => w.name === "Auto")!;
-    assert.match(auto.load.diagnostics.map((d) => `${d.level}: ${d.message}`).join("\n"), /error: pull_request=true, but the delivery as PR\/MR is unavailable: \/.*deliver-pr\.fabro: .*exit node/);
+    assert.match(auto.load.diagnostics.map((d) => `${d.level}: ${d.message}`).join("\n"), /error: pull_request=true, but the delivery as PR\/MR is unavailable: \/.*deliver-pr\.dot: .*exit node/);
     await assert.rejects(manager.createRun(auto.path, "A", { task: "A" }), /pull_request=true, but the delivery as PR\/MR is unavailable: \/.*exit node/);
 
     // p is refused before the confirmation
@@ -491,30 +491,30 @@ describe("RunManager with git", () => {
     state.status = "interrupted";
     state.currentNode = "deliver/pr";
     state.context["internal.delivery_node"] = "deliver";
-    assert.match(manager.resumeBlocker(state.id) ?? "", /stopped in its delivery as PR\/MR, which cannot continue: \/.*deliver-pr\.fabro: .*exit node/);
+    assert.match(manager.resumeBlocker(state.id) ?? "", /stopped in its delivery as PR\/MR, which cannot continue: \/.*deliver-pr\.dot: .*exit node/);
   });
 
   it("names the reason when the delivery cannot be attached for other reasons than the file (cycle)", async () => {
     const repo = makeRepo();
     const lib = join(repo, ".board", "workflows", "lib");
     mkdirSync(lib);
-    // the delivery file loads on its own, but runs auto.fabro as a sub-workflow: attached to auto, a cycle
+    // the delivery file loads on its own, but runs auto.dot as a sub-workflow: attached to auto, a cycle
     writeFileSync(
-      join(lib, "deliver-pr.fabro"),
+      join(lib, "deliver-pr.dot"),
       `digraph D { start [shape=Mdiamond] exit [shape=Msquare]
-        back [shape=house, stack.child_workflow="../auto.fabro"]
+        back [shape=house, stack.child_workflow="../auto.dot"]
         start -> back
         back -> exit [condition="outcome=succeeded"] }`,
     );
     writeFileSync(
-      join(repo, ".board", "workflows", "auto.fabro"),
-      readFileSync(join(repo, ".board", "workflows", "mini.fabro"), "utf8").replace("digraph Mini {", "digraph Auto {\n      graph [pull_request=true]"),
+      join(repo, ".board", "workflows", "auto.dot"),
+      readFileSync(join(repo, ".board", "workflows", "mini.dot"), "utf8").replace("digraph Mini {", "digraph Auto {\n      graph [pull_request=true]"),
     );
     const manager = new RunManager({ repo, executors: fakeExecutors });
     const auto = manager.listWorkflows().find((w) => w.name === "Auto")!;
     const errors = auto.load.diagnostics.filter((d) => d.level === "error").map((d) => d.message).join("\n");
-    assert.match(errors, /pull_request=true, but the delivery as PR\/MR is unavailable: .*deliver-pr\.fabro: .*sub-workflow cycle/);
-    await assert.rejects(manager.createRun(auto.path, "A", { task: "A" }), /delivery as PR\/MR is unavailable: .*sub-workflow cycle \(auto\.fabro → deliver-pr\.fabro → auto\.fabro\)/);
+    assert.match(errors, /pull_request=true, but the delivery as PR\/MR is unavailable: .*deliver-pr\.dot: .*sub-workflow cycle/);
+    await assert.rejects(manager.createRun(auto.path, "A", { task: "A" }), /delivery as PR\/MR is unavailable: .*sub-workflow cycle \(auto\.dot → deliver-pr\.dot → auto\.dot\)/);
   });
 
   it("p: a failed delivery is retried even if its node got another ID; a run without changes is refused", async () => {
@@ -544,7 +544,7 @@ describe("RunManager with git", () => {
   it("p refuses a run without committed changes (asked from git)", async () => {
     const repo = makeRepo();
     writeFileSync(
-      join(repo, ".board", "workflows", "noop.fabro"),
+      join(repo, ".board", "workflows", "noop.dot"),
       `digraph Noop { graph [goal="{{ inputs.task }}"]
         start [shape=Mdiamond] exit [shape=Msquare]
         look [script="ls > /dev/null"]
@@ -564,15 +564,15 @@ describe("RunManager with git", () => {
     const lib = join(repo, ".board", "workflows", "lib");
     mkdirSync(lib);
     writeFileSync(
-      join(lib, "deliver-pr.fabro"),
+      join(lib, "deliver-pr.dot"),
       `digraph D { start [shape=Mdiamond] exit [shape=Msquare]
         pr [script="echo '{\\"outcome\\":\\"succeeded\\",\\"context_updates\\":{\\"pr_url\\":\\"https://github.com/o/r/pull/5\\"}}'", output_schema="routing"]
         start -> pr
         pr -> exit [condition="outcome=succeeded"] }`,
     );
     writeFileSync(
-      join(repo, ".board", "workflows", "auto.fabro"),
-      readFileSync(join(repo, ".board", "workflows", "mini.fabro"), "utf8").replace("digraph Mini {", "digraph Auto {\n      graph [pull_request=true]"),
+      join(repo, ".board", "workflows", "auto.dot"),
+      readFileSync(join(repo, ".board", "workflows", "mini.dot"), "utf8").replace("digraph Mini {", "digraph Auto {\n      graph [pull_request=true]"),
     );
     const manager = new RunManager({ repo, executors: fakeExecutors });
     const auto = manager.listWorkflows().find((w) => w.name === "Auto")!;
@@ -590,14 +590,14 @@ describe("RunManager with git", () => {
     mkdirSync(lib);
     // a delivery that would fail if it ran
     writeFileSync(
-      join(lib, "deliver-pr.fabro"),
+      join(lib, "deliver-pr.dot"),
       `digraph D { start [shape=Mdiamond] exit [shape=Msquare]
         pr [script="echo 'FAIL: must not run'; exit 1"]
         start -> pr
         pr -> exit [condition="outcome=succeeded"] }`,
     );
     writeFileSync(
-      join(repo, ".board", "workflows", "noop.fabro"),
+      join(repo, ".board", "workflows", "noop.dot"),
       `digraph Noop { graph [goal="{{ inputs.task }}", pull_request=true]
         start [shape=Mdiamond] exit [shape=Msquare]
         look [script="ls > /dev/null"]
@@ -631,7 +631,7 @@ describe("RunManager with git", () => {
     const lib = join(repo, ".board", "workflows", "lib");
     mkdirSync(lib);
     writeFileSync(
-      join(lib, "deliver-pr.fabro"),
+      join(lib, "deliver-pr.dot"),
       `digraph D { start [shape=Mdiamond] exit [shape=Msquare]
         pr [script="echo 'FAIL: push rejected'; exit 1"]
         start -> pr
@@ -668,7 +668,7 @@ describe("RunManager with git", () => {
     const dir = join(repo, ".board", "workflows");
     writeFileSync(join(dir, "child.dot"), `digraph Child { graph [goal="{{ inputs.plan }} with {{ inputs.extra }}"]
       start [shape=Mdiamond] exit [shape=Msquare] w [prompt="{{ inputs.plan }}"] start -> w -> exit }`);
-    writeFileSync(join(dir, "wrap.fabro"), `digraph Wrap { start [shape=Mdiamond] exit [shape=Msquare]
+    writeFileSync(join(dir, "wrap.dot"), `digraph Wrap { start [shape=Mdiamond] exit [shape=Msquare]
       h [shape=house, stack.child_workflow="child.dot", inputs.plan="{{ inputs.task }}.md"] start -> h -> exit }`);
     const manager = new RunManager({ repo, executors: fakeExecutors });
     const wrap = manager.listWorkflows().find((w) => w.name === "Wrap")!;

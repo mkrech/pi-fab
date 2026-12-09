@@ -53,7 +53,7 @@ const parent = (house: string, extra = "") => `digraph Parent {
   failed -> exit
 }`;
 
-const MAPPED = 'stack.child_workflow="child.fabro", inputs.plan="{{ context.plan_path }}"';
+const MAPPED = 'stack.child_workflow="child.dot", inputs.plan="{{ context.plan_path }}"';
 const PREP = '{"context_updates": {"plan_path": "p.md"}}';
 
 interface Mock {
@@ -63,7 +63,7 @@ interface Mock {
 
 function setup(workflow: Workflow, mock: Mock) {
   const state: RunState = createRunState({
-    id: "s1", title: "Calc", workflow, workflowPath: "/tmp/p.fabro", repo: "", repoName: "", worktree: "/tmp/w",
+    id: "s1", title: "Calc", workflow, workflowPath: "/tmp/p.dot", repo: "", repoName: "", worktree: "/tmp/w",
     branch: "run/s1", baseBranch: "main", inputs: { task: "Calc" },
   });
   const prompts: { nodeId: string; text: string; model?: string }[] = [];
@@ -93,7 +93,7 @@ function setup(workflow: Workflow, mock: Mock) {
   return { runner: new WorkflowRunner(workflow, state, executors), state, prompts, sessions };
 }
 
-function load(dir: string, file = "parent.fabro") {
+function load(dir: string, file = "parent.dot") {
   const result = loadWorkflowFile(join(dir, file));
   return { workflow: result.workflow!, errors: result.diagnostics.filter((d) => d.level === "error").map((d) => d.message), warnings: result.diagnostics.filter((d) => d.level === "warning").map((d) => d.message) };
 }
@@ -102,7 +102,7 @@ const path = (state: RunState) => state.history.map((s) => s.nodeId).join(" ");
 
 describe("sub-workflows: loading", () => {
   it("expands the child with prefixed IDs, redirected edges and its own graph defaults", () => {
-    const { workflow, errors } = load(files({ "parent.fabro": parent(MAPPED), "child.fabro": CHILD }));
+    const { workflow, errors } = load(files({ "parent.dot": parent(MAPPED), "child.dot": CHILD }));
     assert.deepEqual(errors, []);
     for (const id of ["sub/start", "sub/work", "sub/check", "sub/fix"]) assert.ok(workflow.nodes.has(id), id);
     assert.ok(!workflow.nodes.has("sub/exit"), "the child's exit becomes the house node");
@@ -122,28 +122,28 @@ describe("sub-workflows: loading", () => {
 
   it("reports missing attributes and files, cycles, depth and ignored attributes", () => {
     const d = files({
-      "noattr.fabro": parent("label=x"),
-      "missing.fabro": parent('stack.child_workflow="nope.fabro"'),
-      "a.fabro": parent('stack.child_workflow="b.fabro"'),
-      "b.fabro": parent('stack.child_workflow="a.fabro"'),
-      "d1.fabro": parent('stack.child_workflow="d2.fabro"'),
-      "d2.fabro": parent('stack.child_workflow="d3.fabro"'),
-      "d3.fabro": parent('stack.child_workflow="d4.fabro"'),
-      "d4.fabro": parent('stack.child_workflow="d5.fabro"'),
-      "d5.fabro": parent('stack.child_workflow="child.fabro"'),
-      "i1.fabro": parent(`stack.child_dot_source="digraph I { start [shape=Mdiamond]; exit [shape=Msquare]; h [shape=house, stack.child_workflow=\\"d3.fabro\\"]; start -> h -> exit }"`),
-      "empty.fabro": parent('stack.child_workflow="@"'),
-      "poll.fabro": parent('stack.child_workflow="child.fabro", manager.poll_interval="10s", manager.max_cycles=0'),
-      "child.fabro": CHILD,
+      "noattr.dot": parent("label=x"),
+      "missing.dot": parent('stack.child_workflow="nope.dot"'),
+      "a.dot": parent('stack.child_workflow="b.dot"'),
+      "b.dot": parent('stack.child_workflow="a.dot"'),
+      "d1.dot": parent('stack.child_workflow="d2.dot"'),
+      "d2.dot": parent('stack.child_workflow="d3.dot"'),
+      "d3.dot": parent('stack.child_workflow="d4.dot"'),
+      "d4.dot": parent('stack.child_workflow="d5.dot"'),
+      "d5.dot": parent('stack.child_workflow="child.dot"'),
+      "i1.dot": parent(`stack.child_dot_source="digraph I { start [shape=Mdiamond]; exit [shape=Msquare]; h [shape=house, stack.child_workflow=\\"d3.dot\\"]; start -> h -> exit }"`),
+      "empty.dot": parent('stack.child_workflow="@"'),
+      "poll.dot": parent('stack.child_workflow="child.dot", manager.poll_interval="10s", manager.max_cycles=0'),
+      "child.dot": CHILD,
     });
-    assert.match(load(d, "noattr.fabro").errors.join("\n"), /Sub-workflow "sub" needs stack.child_workflow/);
-    assert.match(load(d, "missing.fabro").errors.join("\n"), /"sub": file nope\.fabro not found/);
-    assert.match(load(d, "a.fabro").errors.join("\n"), /sub-workflow cycle \(a\.fabro → b\.fabro → a\.fabro\)/);
-    assert.match(load(d, "d1.fabro").errors.join("\n"), /nested deeper than 3 levels/);
-    assert.deepEqual(load(d, "d3.fabro").errors, [], "three levels below the top are allowed (d4, d5, child)");
-    assert.match(load(d, "i1.fabro").errors.join("\n"), /nested deeper than 3 levels/, "inline children count towards the depth");
-    assert.match(load(d, "empty.fabro").errors.join("\n"), /stack\.child_workflow is empty/);
-    const poll = load(d, "poll.fabro");
+    assert.match(load(d, "noattr.dot").errors.join("\n"), /Sub-workflow "sub" needs stack.child_workflow/);
+    assert.match(load(d, "missing.dot").errors.join("\n"), /"sub": file nope\.dot not found/);
+    assert.match(load(d, "a.dot").errors.join("\n"), /sub-workflow cycle \(a\.dot → b\.dot → a\.dot\)/);
+    assert.match(load(d, "d1.dot").errors.join("\n"), /nested deeper than 3 levels/);
+    assert.deepEqual(load(d, "d3.dot").errors, [], "three levels below the top are allowed (d4, d5, child)");
+    assert.match(load(d, "i1.dot").errors.join("\n"), /nested deeper than 3 levels/, "inline children count towards the depth");
+    assert.match(load(d, "empty.dot").errors.join("\n"), /stack\.child_workflow is empty/);
+    const poll = load(d, "poll.dot");
     assert.match(poll.errors.join("\n"), /manager\.max_cycles must be a positive whole number/);
     assert.match(poll.warnings.join("\n"), /manager\.poll_interval is ignored/);
   });
@@ -151,8 +151,8 @@ describe("sub-workflows: loading", () => {
   it("supports nesting and inline children (stack.child_dot_source)", () => {
     const inline = 'digraph I { start [shape=Mdiamond]; exit [shape=Msquare]; step [prompt=\\"inner\\"]; start -> step -> exit }';
     const d = files({
-      "parent.fabro": parent('stack.child_workflow="middle.fabro"'),
-      "middle.fabro": `digraph Middle { start [shape=Mdiamond]; exit [shape=Msquare]; deep [shape=house, stack.child_dot_source="${inline}"]; start -> deep -> exit }`,
+      "parent.dot": parent('stack.child_workflow="middle.dot"'),
+      "middle.dot": `digraph Middle { start [shape=Mdiamond]; exit [shape=Msquare]; deep [shape=house, stack.child_dot_source="${inline}"]; start -> deep -> exit }`,
     });
     const { workflow, errors } = load(d);
     assert.deepEqual(errors, []);
@@ -163,7 +163,7 @@ describe("sub-workflows: loading", () => {
   });
 
   it("the bundled forge-pr workflow wraps create-plan-from-task, implement-plan and deliver-pr", () => {
-    const result = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "forge-pr.fabro"));
+    const result = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "forge-pr.dot"));
     assert.deepEqual(result.diagnostics, []);
     const nodes = result.workflow!.nodes;
     for (const id of ["plan/write_plan", "plan/check_plan", "implement/implement", "implement/verify", "publish", "deliver/pr", "deliver/ci", "deliver/fix_ci"]) assert.ok(nodes.has(id), id);
@@ -176,7 +176,7 @@ describe("sub-workflows: loading", () => {
 });
 
 describe("sub-workflows: execution", () => {
-  const dir = () => files({ "parent.fabro": parent(MAPPED), "child.fabro": CHILD });
+  const dir = () => files({ "parent.dot": parent(MAPPED), "child.dot": CHILD });
 
   it("runs the child inline with mapped inputs, its own goal and thread, then follows the parent's edges", async () => {
     const { workflow } = load(dir());
@@ -211,7 +211,7 @@ describe("sub-workflows: execution", () => {
       start -> tool
       tool -> exit [condition="outcome=succeeded"]
       tool -> exit }`;
-    const { workflow } = load(files({ "parent.fabro": parent('stack.child_workflow="child.fabro"'), "child.fabro": child }));
+    const { workflow } = load(files({ "parent.dot": parent('stack.child_workflow="child.dot"'), "child.dot": child }));
     const { runner } = setup(workflow, { commands: { tool: [1] } });
     const final = await runner.run();
     assert.equal(path(final), "start prep sub/start sub/tool sub failed exit");
@@ -219,7 +219,7 @@ describe("sub-workflows: execution", () => {
   });
 
   it("manager.stop_condition ends the child early as succeeded", async () => {
-    const { workflow } = load(files({ "parent.fabro": parent(`${MAPPED}, manager.stop_condition="context.stop=true"`), "child.fabro": CHILD }));
+    const { workflow } = load(files({ "parent.dot": parent(`${MAPPED}, manager.stop_condition="context.stop=true"`), "child.dot": CHILD }));
     const { runner } = setup(workflow, { llm: { prep: [PREP], "sub/work": ['{"context_updates": {"stop": "true"}}'] } });
     const final = await runner.run();
     assert.equal(path(final), "start prep sub/start sub/work sub after exit");
@@ -227,7 +227,7 @@ describe("sub-workflows: execution", () => {
   });
 
   it("manager.max_cycles limits the stages of one child run", async () => {
-    const { workflow } = load(files({ "parent.fabro": parent(`${MAPPED}, manager.max_cycles=3`), "child.fabro": CHILD }));
+    const { workflow } = load(files({ "parent.dot": parent(`${MAPPED}, manager.max_cycles=3`), "child.dot": CHILD }));
     const { runner } = setup(workflow, { llm: { prep: [PREP] }, commands: { "child-check": [1, 1] } });
     const final = await runner.run();
     // at most 3 stages of the child (its start is not counted), then the house node fails
@@ -241,7 +241,7 @@ describe("sub-workflows: execution", () => {
       fix [prompt="fix"]
       start -> check -> exit
       fix -> check }`;
-    const { workflow } = load(files({ "parent.fabro": parent('stack.child_workflow="child.fabro"'), "child.fabro": child }));
+    const { workflow } = load(files({ "parent.dot": parent('stack.child_workflow="child.dot"'), "child.dot": child }));
     const { runner } = setup(workflow, { commands: { gate: [1, 0] } });
     const final = await runner.run();
     assert.equal(path(final), "start prep sub/start sub/check sub/fix sub/check sub after exit");
@@ -249,8 +249,8 @@ describe("sub-workflows: execution", () => {
 
   it("an edge back to the house node starts the child again", async () => {
     const { workflow } = load(files({
-      "parent.fabro": parent(MAPPED, 'after -> exit [condition="outcome=succeeded"]\n  after -> sub'),
-      "child.fabro": CHILD,
+      "parent.dot": parent(MAPPED, 'after -> exit [condition="outcome=succeeded"]\n  after -> sub'),
+      "child.dot": CHILD,
     }));
     const { runner } = setup(workflow, { llm: { prep: [PREP] }, commands: { after: [1, 0] } });
     const final = await runner.run();
@@ -274,8 +274,8 @@ describe("sub-workflows: execution", () => {
       start -> work -> check
       check -> exit [condition="outcome=succeeded"] }`;
     const d = files({
-      "parent.fabro": parent('stack.child_workflow="child.fabro"').replace('graph [goal="{{ inputs.task }}"]', 'graph [goal="{{ inputs.task }}", retry_target="prep", on_failure="succeed", max_node_visits=1, default_fidelity="full"]'),
-      "child.fabro": child,
+      "parent.dot": parent('stack.child_workflow="child.dot"').replace('graph [goal="{{ inputs.task }}"]', 'graph [goal="{{ inputs.task }}", retry_target="prep", on_failure="succeed", max_node_visits=1, default_fidelity="full"]'),
+      "child.dot": child,
     });
     const { workflow } = load(d);
     const { runner, sessions } = setup(workflow, { commands: { "child-check": [1] } });
@@ -291,7 +291,7 @@ describe("sub-workflows: execution", () => {
     const child = `digraph C { start [shape=Mdiamond]; exit [shape=Msquare]
       check [shape=parallelogram, script="gate", goal_gate=true, retry_target="exit"]
       start -> check -> exit }`;
-    const { workflow } = load(files({ "parent.fabro": parent('stack.child_workflow="child.fabro"'), "child.fabro": child }));
+    const { workflow } = load(files({ "parent.dot": parent('stack.child_workflow="child.dot"'), "child.dot": child }));
     assert.equal(str(workflow.nodes.get("sub/check")!.attrs, "retry_target"), undefined);
     const { runner } = setup(workflow, { commands: { gate: [1] } });
     const final = await runner.run();
@@ -311,8 +311,8 @@ describe("sub-workflows: execution", () => {
       pick -> exit
       gate -> exit }`;
     const { workflow, errors } = load(files({
-      "parent.fabro": parent('stack.child_workflow="child.fabro"', 'after -> exit [condition="outcome=succeeded"]\n  after -> sub'),
-      "child.fabro": child,
+      "parent.dot": parent('stack.child_workflow="child.dot"', 'after -> exit [condition="outcome=succeeded"]\n  after -> sub'),
+      "child.dot": child,
     }));
     assert.deepEqual(errors, []);
     // run 1: pick ok, gate ok; parent loops back; run 2 (visits reset, so max_node_visits=1 allows it):
@@ -329,7 +329,7 @@ describe("sub-workflows: execution", () => {
       start [shape=Mdiamond]; exit [shape=Msquare]
       work [prompt="w"]
       start -> work -> exit }`;
-    const { workflow } = load(files({ "parent.fabro": parent('stack.child_workflow="child.fabro", inputs.model="kiro/sonnet"'), "child.fabro": child }));
+    const { workflow } = load(files({ "parent.dot": parent('stack.child_workflow="child.dot", inputs.model="kiro/sonnet"'), "child.dot": child }));
     const { runner, prompts } = setup(workflow, {});
     const final = await runner.run();
     assert.equal(final.status, "succeeded", final.error);
@@ -338,8 +338,8 @@ describe("sub-workflows: execution", () => {
   });
   it("max_visits on the house node is checked before the child starts again", async () => {
     const { workflow } = load(files({
-      "parent.fabro": parent('stack.child_workflow="child.fabro", max_visits=1', 'after -> exit [condition="outcome=succeeded"]\n  after -> sub'),
-      "child.fabro": `digraph C { start [shape=Mdiamond]; exit [shape=Msquare]; work [shape=parallelogram, script="w"]; start -> work -> exit }`,
+      "parent.dot": parent('stack.child_workflow="child.dot", max_visits=1', 'after -> exit [condition="outcome=succeeded"]\n  after -> sub'),
+      "child.dot": `digraph C { start [shape=Mdiamond]; exit [shape=Msquare]; work [shape=parallelogram, script="w"]; start -> work -> exit }`,
     }));
     const { runner } = setup(workflow, { commands: { after: [1] } });
     const final = await runner.run();
@@ -350,14 +350,14 @@ describe("sub-workflows: execution", () => {
 
   it("a nested house node's visit limit fails the child it belongs to", async () => {
     const { workflow, errors } = load(files({
-      "parent.fabro": parent('stack.child_workflow="mid.fabro"'),
-      "mid.fabro": `digraph M { start [shape=Mdiamond]; exit [shape=Msquare]
-        in [shape=house, stack.child_workflow="leaf.fabro", max_visits=1]
+      "parent.dot": parent('stack.child_workflow="mid.dot"'),
+      "mid.dot": `digraph M { start [shape=Mdiamond]; exit [shape=Msquare]
+        in [shape=house, stack.child_workflow="leaf.dot", max_visits=1]
         again [shape=parallelogram, script="again"]
         start -> in -> again
         again -> exit [condition="outcome=succeeded"]
         again -> in }`,
-      "leaf.fabro": `digraph L { start [shape=Mdiamond]; exit [shape=Msquare]; leaf [shape=parallelogram, script="leaf"]; start -> leaf -> exit }`,
+      "leaf.dot": `digraph L { start [shape=Mdiamond]; exit [shape=Msquare]; leaf [shape=parallelogram, script="leaf"]; start -> leaf -> exit }`,
     }));
     assert.deepEqual(errors, []);
     const { runner } = setup(workflow, { commands: { again: [1] } });
@@ -371,7 +371,7 @@ describe("sub-workflows: execution", () => {
     const child = `digraph C { start [shape=Mdiamond]; exit [shape=Msquare]
       check [shape=parallelogram, script="gate", goal_gate=true, retry_target="start"]
       start -> check -> exit }`;
-    const { workflow } = load(files({ "parent.fabro": parent('stack.child_workflow="child.fabro"'), "child.fabro": child }));
+    const { workflow } = load(files({ "parent.dot": parent('stack.child_workflow="child.dot"'), "child.dot": child }));
     const { runner } = setup(workflow, { commands: { gate: [1] } });
     const final = await runner.run();
     assert.equal(path(final), "start prep sub/start sub/check sub failed exit");
@@ -379,9 +379,9 @@ describe("sub-workflows: execution", () => {
   });
 
   it("a top-level goal gate whose retry_target is the exit fails the run instead of looping", async () => {
-    const { workflow } = load(files({ "flat.fabro": `digraph F { start [shape=Mdiamond]; exit [shape=Msquare]
+    const { workflow } = load(files({ "flat.dot": `digraph F { start [shape=Mdiamond]; exit [shape=Msquare]
       g [shape=parallelogram, script="gate", goal_gate=true, retry_target="exit"]
-      start -> g -> exit }` }), "flat.fabro");
+      start -> g -> exit }` }), "flat.dot");
     const { runner } = setup(workflow, { commands: { gate: [1] } });
     const final = await runner.run();
     assert.equal(final.status, "failed");
@@ -391,8 +391,8 @@ describe("sub-workflows: execution", () => {
   it("child nodes do not use the parent graph's stylesheet", async () => {
     const child = `digraph C { start [shape=Mdiamond]; exit [shape=Msquare]; work [prompt="w"]; start -> work -> exit }`;
     const { workflow } = load(files({
-      "parent.fabro": parent('stack.child_workflow="child.fabro"').replace('graph [goal="{{ inputs.task }}"]', 'graph [goal="{{ inputs.task }}", model_stylesheet="* { model: parent/m; }"]'),
-      "child.fabro": child,
+      "parent.dot": parent('stack.child_workflow="child.dot"').replace('graph [goal="{{ inputs.task }}"]', 'graph [goal="{{ inputs.task }}", model_stylesheet="* { model: parent/m; }"]'),
+      "child.dot": child,
     }));
     const { runner, prompts } = setup(workflow, {});
     const final = await runner.run();
@@ -402,16 +402,16 @@ describe("sub-workflows: execution", () => {
   });
 
   it("a directory as stack.child_workflow is reported, not a crash", () => {
-    const d = files({ "parent.fabro": parent('stack.child_workflow="prompts"') });
+    const d = files({ "parent.dot": parent('stack.child_workflow="prompts"') });
     mkdirSync(join(d, "prompts"));
     const { errors } = load(d);
     assert.ok(errors.some((e) => /"sub": file prompts not found/.test(e)), errors.join("\n"));
   });
   it("a top-level goal gate retrying at the start loops over the workflow, bounded by max_node_visits", async () => {
-    const { workflow } = load(files({ "flat.fabro": `digraph F { graph [max_node_visits=2]
+    const { workflow } = load(files({ "flat.dot": `digraph F { graph [max_node_visits=2]
       start [shape=Mdiamond]; exit [shape=Msquare]
       g [shape=parallelogram, script="gate", goal_gate=true, retry_target="start"]
-      start -> g -> exit }` }), "flat.fabro");
+      start -> g -> exit }` }), "flat.dot");
     const { runner } = setup(workflow, { commands: { gate: [1, 1, 1] } });
     const final = await runner.run();
     assert.equal(final.status, "failed");

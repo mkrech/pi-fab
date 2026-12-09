@@ -481,7 +481,7 @@ export class WorkflowRunner {
    */
   private prepareUpdate(): string {
     const house = this.workflow.update;
-    if (!house) throw new Error("This run cannot be updated: lib/update.fabro is missing or invalid");
+    if (!house) throw new Error("This run cannot be updated: lib/update.dot is missing or invalid");
     for (const key of Object.keys(this.state.context)) {
       if (key.startsWith(`internal.subflow.${house}.`)) delete this.state.context[key];
     }
@@ -507,7 +507,7 @@ export class WorkflowRunner {
   /** Start the delivery sub-workflow afresh (also after a failed delivery); returns the node to go to */
   private prepareDelivery(how: "auto" | "manual"): string {
     const house = this.workflow.delivery;
-    if (!house) throw new Error("This run cannot be delivered as a PR/MR: lib/deliver-pr.fabro is missing or invalid");
+    if (!house) throw new Error("This run cannot be delivered as a PR/MR: lib/deliver-pr.dot is missing or invalid");
     for (const key of Object.keys(this.state.context)) {
       if (key.startsWith(`internal.subflow.${house}.`)) delete this.state.context[key];
     }

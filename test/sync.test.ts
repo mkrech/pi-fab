@@ -45,7 +45,7 @@ function setup(mainFile: string, mainText: string) {
 }
 
 describe("implement-plan: verify (merge in base, build, lint, check)", () => {
-  const fabro = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "implement-plan.fabro")).workflow!;
+  const fabro = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "implement-plan.dot")).workflow!;
   const VERIFY = str(fabro.nodes.get("verify")!.attrs, "script")!;
   const verify = (cwd: string) =>
     runShell({ cwd, script: VERIFY, language: "shell", env: { PI_FAB_BASE_BRANCH: "main" }, signal: new AbortController().signal, onOutput: () => {} });

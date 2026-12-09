@@ -147,7 +147,7 @@ Seeing a workflow as a picture: to understand and write workflows, and live duri
 
 ### Step 1: `pi-fab graph`
 
-- `pi-fab graph <workflow>` prints the expanded workflow as DOT: sub-workflows as `subgraph cluster_<house>`, node IDs as in the run file. Viewable with Graphviz, e.g. `pi-fab graph wf.fabro | dot -Tpng | kitten icat` in Ghostty or Kitty
+- `pi-fab graph <workflow>` prints the expanded workflow as DOT: sub-workflows as `subgraph cluster_<house>`, node IDs as in the run file. Viewable with Graphviz, e.g. `pi-fab graph wf.dot | dot -Tpng | kitten icat` in Ghostty or Kitty
 - `pi-fab graph --json` computes the layout itself and prints nodes with positions, edges and frames. pi-fab's workflows are simple: a top-down chain ranked by depth (back edges ignored), loop nodes like `fixup` or `fix_ci` in a side column, back edges as arcs at the edge, sub-workflows as frames around their rows. About 100 to 150 lines, no dependency, deterministic and testable. Limit: many parallel branches that join again (crossing minimization is what Graphviz does better); check how branched `bugfix` and `create-plan` are
 - about 50 lines for DOT, plus the layout for `--json`
 

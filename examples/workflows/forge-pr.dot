@@ -1,5 +1,5 @@
 // Forge PR: plans with create-plan-from-task, implements the plan with implement-plan and, after
-// the push gate, delivers the result with lib/deliver-pr.fabro as a pull request (GitHub) or
+// the push gate, delivers the result with lib/deliver-pr.dot as a pull request (GitHub) or
 // merge request (GitLab) instead of a local merge. All three are sub-workflows (shape=house).
 //
 //   plan (create-plan-from-task) → accept plan → implement (implement-plan) → push gate
@@ -19,12 +19,12 @@ digraph ForgePR {
     start [shape=Mdiamond, label="Start"]
     exit  [shape=Msquare, label="Exit"]
 
-    plan      [label="Plan", shape=house, phase="plan", stack.child_workflow="create-plan-from-task.fabro"]
+    plan      [label="Plan", shape=house, phase="plan", stack.child_workflow="create-plan-from-task.dot"]
     find_plan [label="Find plan", shape=parallelogram, phase="plan", output_schema="routing", script="@scripts/forge/plan-path.sh"]
     approve   [label="Accept plan?", shape=hexagon]
-    implement [label="Implement", shape=house, stack.child_workflow="implement-plan.fabro", inputs.plan="{{ context.plan_path }}"]
+    implement [label="Implement", shape=house, stack.child_workflow="implement-plan.dot", inputs.plan="{{ context.plan_path }}"]
     publish   [label="Push and open PR/MR?", shape=hexagon]
-    deliver   [label="Deliver as PR/MR", shape=house, stack.child_workflow="lib/deliver-pr.fabro"]
+    deliver   [label="Deliver as PR/MR", shape=house, stack.child_workflow="lib/deliver-pr.dot"]
 
     start -> plan
     plan -> find_plan [condition="outcome=succeeded"]

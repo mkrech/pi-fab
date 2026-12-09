@@ -22,7 +22,7 @@ describe("scripts/new-repo.sh", () => {
     assert.equal(r.code, 0, r.out);
     assert.match(readFileSync(join(dir, "pyproject.toml"), "utf8"), /name = "calc"/);
     assert.match(readFileSync(join(dir, "README.md"), "utf8"), /Calculator CLI/);
-    assert.ok(existsSync(join(dir, ".board", "workflows", "feature.fabro")));
+    assert.ok(existsSync(join(dir, ".board", "workflows", "feature.dot")));
     assert.match(readFileSync(join(dir, ".board", "check.sh"), "utf8"), /unittest/);
     assert.equal(git(dir, "log", "--format=%s"), "pi-fab setup\ninit");
     assert.equal(git(dir, "status", "--porcelain"), "");

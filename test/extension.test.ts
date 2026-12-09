@@ -28,7 +28,7 @@ async function board(dir: string, runId: string, title: string): Promise<void> {
   const state = {
     id: runId,
     title,
-    workflowPath: "x.fabro",
+    workflowPath: "x.dot",
     workflowName: "Quick",
     repo,
     repoName: "app",

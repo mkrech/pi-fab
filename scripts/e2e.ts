@@ -20,7 +20,7 @@ git("add", "-A");
 git("commit", "-q", "-m", "init");
 
 const manager = new RunManager({ repo });
-const state = await manager.createRun(join(BUNDLED_WORKFLOWS, "quick.fabro"), "Create hello.txt with the content 'hello world' (no trailing newline)", {
+const state = await manager.createRun(join(BUNDLED_WORKFLOWS, "quick.dot"), "Create hello.txt with the content 'hello world' (no trailing newline)", {
   task: "Create hello.txt with the content 'hello world' (no trailing newline)",
 });
 console.log(`Run ${state.id} in ${state.worktree}`);
