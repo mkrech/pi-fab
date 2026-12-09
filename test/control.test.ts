@@ -65,7 +65,7 @@ async function waitFor(check: () => boolean, ms = 5000): Promise<void> {
 async function boardWithGate() {
   const repo = tempDir("pi-fab-control-");
   const dir = tempDir("pi-fab-sock-");
-  const workflow = join(repo, "gate.fabro");
+  const workflow = join(repo, "gate.dot");
   writeFileSync(workflow, GATE_WORKFLOW);
   const manager = new RunManager({ repo, noGit: true, executors });
   const server = await startControlServer(manager, { path: socketPath(repo, dir) });

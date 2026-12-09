@@ -7,7 +7,7 @@
 //
 // Merging, not rebasing: the run's checkpoints and version tags stay as they are. After it, the
 // run is back in the Merge column; m merges it, D shows what the update changed.
-// pi-fab uses .board/workflows/lib/update.fabro of the repo if it exists (pi-fab init copies
+// pi-fab uses .board/workflows/lib/update.dot of the repo if it exists (pi-fab init copies
 // this file there), otherwise this one.
 
 digraph Update {

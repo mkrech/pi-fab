@@ -43,7 +43,7 @@ describe("pi-fab init (guided setup)", () => {
     assert.equal(prompt.asked.length, 3);
     assert.match(prompt.asked[0]!, /No git repository/);
     assert.match(readFileSync(join(dir, "pyproject.toml"), "utf8"), /name = "calc"/);
-    assert.ok(existsSync(join(dir, ".board", "workflows", "feature.fabro")));
+    assert.ok(existsSync(join(dir, ".board", "workflows", "feature.dot")));
     assert.match(r.out, /3\. \.board\/check\.sh/);
     assert.match(r.out, /unittest/, "the content of check.sh is shown");
     assert.equal(git(dir, "log", "--format=%s"), "Set up pi-fab\ninit");

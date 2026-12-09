@@ -135,7 +135,7 @@ Runs started from the same base branch may change the same files, e.g. tickets 0
 | `⚠ main moved (+2): update first` | the base has new commits; merging would work, but the run's checks and review did not see them |
 | `⚠ conflicts with main: calc/cli.py` | merging now would conflict in these files |
 
-`u` (or `m` on such a run, which asks first) runs `lib/update.fabro` in the run's worktree: merge the base in (a merge, not a rebase, so checkpoints and version tags stay), on conflicts an agent resolves them keeping both sides' behaviour (it reads the run's task and the commits that landed), a script checks that no conflict markers are left and commits the merge, then the checks with fix loop and a review that the run's change still works and nothing from the base was lost. The run goes back through Verify into Merge; `D` shows the diff including the merge, `m` merges it. If the update fails (e.g. the conflict could not be resolved in three rounds), the run fails with the merge left in its worktree: resolve it there by hand and `m`, or `u` again, which starts afresh. Runs with versions merge their last version as it was and are not updated; delivered runs are updated on the forge. The repo's `.board/workflows/lib/update.fabro` overrides the bundled one.
+`u` (or `m` on such a run, which asks first) runs `lib/update.dot` in the run's worktree: merge the base in (a merge, not a rebase, so checkpoints and version tags stay), on conflicts an agent resolves them keeping both sides' behaviour (it reads the run's task and the commits that landed), a script checks that no conflict markers are left and commits the merge, then the checks with fix loop and a review that the run's change still works and nothing from the base was lost. The run goes back through Verify into Merge; `D` shows the diff including the merge, `m` merges it. If the update fails (e.g. the conflict could not be resolved in three rounds), the run fails with the merge left in its worktree: resolve it there by hand and `m`, or `u` again, which starts afresh. Runs with versions merge their last version as it was and are not updated; delivered runs are updated on the forge. The repo's `.board/workflows/lib/update.dot` overrides the bundled one.
 
 ### Resuming after a restart
 
@@ -226,7 +226,7 @@ For small tasks without a plan, `quick` or `feature` suffice (they plan themselv
 
 ## Workflows
 
-Workflows are `.fabro` or `.dot` files in `.board/workflows/`. pi-fab re-reads them on every `N` (and `s` on a ticket); active runs keep their graph. The bundled examples appear in the dialog with "(example)", but only as long as the repo has no file with the same name; `pi-fab init` copies them along with `prompts/` and `scripts/` into the repo, where you can adapt them. Workflows are [Graphviz DOT](https://graphviz.org/doc/info/lang.html) graphs (`digraph`), so any DOT tool can draw them, e.g. `dot -Tsvg feature.fabro -o feature.svg`. Node shapes and attributes follow [Fabro's conventions](https://docs.fabro.sh/reference/dot-language), with a few pi-fab extensions (marked "pi-fab" below):
+Workflows are `.dot` files in `.board/workflows/` (`.fabro`, the extension of earlier versions, is read too). pi-fab re-reads them on every `N` (and `s` on a ticket); active runs keep their graph. The bundled examples appear in the dialog with "(example)", but only as long as the repo has no file with the same name; `pi-fab init` copies them along with `prompts/` and `scripts/` into the repo, where you can adapt them. Workflows are [Graphviz DOT](https://graphviz.org/doc/info/lang.html) graphs (`digraph`), so any DOT tool can draw them, e.g. `dot -Tsvg feature.dot -o feature.svg`. Node shapes and attributes follow [Fabro's conventions](https://docs.fabro.sh/reference/dot-language), with a few pi-fab extensions (marked "pi-fab" below):
 
 ```dot
 digraph Quick {
@@ -256,7 +256,7 @@ digraph Quick {
 | `parallelogram` / `script=` | shell in the worktree, exit code 0 = `succeeded` |
 | `hexagon` (human) | Pending card; options from edge labels (`[A] Approve`), `freeform=true` for free text |
 | `diamond` (conditional) | evaluates `condition=` |
-| `house` + `stack.child_workflow="file.fabro"` | sub-workflow: runs another workflow inside this run; see [Sub-workflows](#sub-workflows) |
+| `house` + `stack.child_workflow="file.dot"` | sub-workflow: runs another workflow inside this run; see [Sub-workflows](#sub-workflows) |
 | `thread_id` + `fidelity="full"` | one pi session across several nodes; follow-up nodes get "New since your last stage" (e.g. the check output) |
 | `model_stylesheet`, `model`, `provider`, `reasoning_effort` | `--model`, `--provider`, `--thinking`; see [Models](#models) |
 | `output_schema="routing"` | routing JSON at the end of the response, with correction rounds; on command nodes the last JSON line of the output. If the command fails (exit ≠ 0), the JSON can still choose the edge (`preferred_next_label`, `suggested_next_ids`, `context_updates`), the outcome stays `failed` |
@@ -265,8 +265,8 @@ digraph Quick {
 | `prompt="@file.md"`, `script="@file.sh"` | file relative to the workflow file, read in at load time; in scripts, placeholders are shell-quoted, so write them without quotes (`spec={{ inputs.spec }}`, not `"{{ inputs.spec }}"`); `pi-fab check` warns about quoted ones |
 | `phase="plan"`, `"work"`, `"verify"` (pi-fab) | column while the node runs: `plan` and `work` in Working, `verify` in Verify; from the first `verify` the card stays in Verify, except for `plan`. Without it: command nodes are `verify`, all others `work` |
 | `pull_request=true` on the graph (pi-fab) | after a successful run, deliver it as a pull/merge request automatically; see [Pull requests](#pull-and-merge-requests) |
-| `delivery=true` on the graph (pi-fab) | marks a sub-workflow as a delivery as PR/MR, like `lib/deliver-pr.fabro`; a workflow that contains one delivers itself, so `pull_request=true` does not deliver it again |
-| `update=true` on the graph (pi-fab) | marks `lib/update.fabro`, the building block for `u`; see [Updating a run](#updating-a-run) |
+| `delivery=true` on the graph (pi-fab) | marks a sub-workflow as a delivery as PR/MR, like `lib/deliver-pr.dot`; a workflow that contains one delivers itself, so `pull_request=true` does not deliver it again |
+| `update=true` on the graph (pi-fab) | marks `lib/update.dot`, the building block for `u`; see [Updating a run](#updating-a-run) |
 
 Command nodes and pi see the environment variables `PI_FAB=1`, `PI_FAB_RUN_ID`, `PI_FAB_TITLE`, `PI_FAB_BRANCH` and `PI_FAB_BASE_BRANCH`. Because pi-fab commits a checkpoint after every stage, a plain `git diff` is usually empty; the changes of a run are shown by `git diff "$PI_FAB_BASE_BRANCH"...HEAD`.
 
@@ -298,7 +298,7 @@ You can validate a workflow with `node bin/pi-fab.ts check <file>`; errors are a
 A node with `shape=house` runs another workflow as a step. This lets you wrap an existing workflow such as `implement-plan` without copying it:
 
 ```dot
-implement [shape=house, stack.child_workflow="implement-plan.fabro", inputs.plan="{{ context.plan_path }}"]
+implement [shape=house, stack.child_workflow="implement-plan.dot", inputs.plan="{{ context.plan_path }}"]
 ```
 
 | Attribute | Effect |
@@ -325,9 +325,9 @@ Any run can be delivered as a pull request (GitHub) or merge request (GitLab) in
 
 Not delivered, neither with `p` nor automatically: runs with versions (merge those with `m`; a PR/MR would also contain the work after the last version), runs that reached the exit after a failed stage, and runs without changes against the base branch (`pull_request=true` skips them and notes it in the log, `p` refuses them). There is no `force` for unsuccessful runs: a run that did not succeed is resumed, fixed or discarded, not delivered. The delivery runs without the run's time budget and soft stop. Requests are opened ready for review, not as drafts, and without auto-merge.
 
-A workflow that delivers itself, like `forge-pr`, contains a sub-workflow marked with `graph [delivery=true]` (as `lib/deliver-pr.fabro` is, also as an inline copy); `pull_request=true` does not deliver it a second time. This is decided from the graph, not from the path a run takes: a delivery on a branch the run did not take still counts.
+A workflow that delivers itself, like `forge-pr`, contains a sub-workflow marked with `graph [delivery=true]` (as `lib/deliver-pr.dot` is, also as an inline copy); `pull_request=true` does not deliver it a second time. This is decided from the graph, not from the path a run takes: a delivery on a branch the run did not take still counts.
 
-All three run the building block `lib/deliver-pr.fabro` in the run's worktree and branch; its stages appear as `deliver/…` on the card (in `forge-pr`, `p` uses `deliver_pr/…`, because `forge-pr` has a node `deliver` of its own). The "New Run" dialog does not list it. pi-fab uses `.board/workflows/lib/deliver-pr.fabro` of the repo if it exists (`pi-fab init` copies it), otherwise the bundled one; without a usable file `p` says so before asking, and the dialog refuses workflows with `pull_request=true`. If the delivery fails, the run fails with the reason; fix the cause (e.g. `gh auth login`) and press `p` again, the delivery starts afresh and an open request of the branch is reused. As long as no request was opened, `m` still merges the run locally.
+All three run the building block `lib/deliver-pr.dot` in the run's worktree and branch; its stages appear as `deliver/…` on the card (in `forge-pr`, `p` uses `deliver_pr/…`, because `forge-pr` has a node `deliver` of its own). The "New Run" dialog does not list it. pi-fab uses `.board/workflows/lib/deliver-pr.dot` of the repo if it exists (`pi-fab init` copies it), otherwise the bundled one; without a usable file `p` says so before asking, and the dialog refuses workflows with `pull_request=true`. If the delivery fails, the run fails with the reason; fix the cause (e.g. `gh auth login`) and press `p` again, the delivery starts afresh and an open request of the branch is reused. As long as no request was opened, `m` still merges the run locally.
 
 `forge-pr` plans first and implements the plan:
 
@@ -457,7 +457,7 @@ node scripts/e2e.ts         # quick workflow with real pi in a throwaway repo
 | `bin/pi-fab.js` | the `pi-fab` command: runs `dist/` when installed from npm (Node strips no types under `node_modules`), the sources in a checkout |
 | `extension/` | pi extension: `board_status`, `board_answer`, `board_start_ticket`, `board_create_ticket`, `/board`, footer and notifications |
 | `scripts/new-repo.sh` | set up a new or existing repo for pi-fab (see [Quick start](#quick-start)) |
-| `examples/workflows/` | example workflows, `prompts/`, `scripts/` and the building blocks `lib/deliver-pr.fabro` (delivery) and `lib/update.fabro` (update with the base) |
+| `examples/workflows/` | example workflows, `prompts/`, `scripts/` and the building blocks `lib/deliver-pr.dot` (delivery) and `lib/update.dot` (update with the base) |
 | `docs/` | `decisions.md` (deviations from Fabro), `ideas.md` (ideas without order), `architecture.svg` |
 
 ## Security

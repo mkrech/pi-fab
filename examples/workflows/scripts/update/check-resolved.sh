@@ -1,4 +1,4 @@
-# After an agent resolved the conflicts of merging the base (lib/update.fabro): no conflict
+# After an agent resolved the conflicts of merging the base (lib/update.dot): no conflict
 # markers left, no file still unmerged, and the merge committed. Commits the merge if the agent
 # resolved the files but did not commit. Red with a FAIL line otherwise; the resolve stage gets
 # the output.

@@ -354,7 +354,7 @@ describe("forge: ci-wait.sh", () => {
 });
 
 describe("deliver-pr: which CI failures reach fix_ci", () => {
-  const { workflow } = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "lib", "deliver-pr.fabro"));
+  const { workflow } = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "lib", "deliver-pr.dot"));
   assert.ok(workflow);
 
   it("green CI ends the run", () => {

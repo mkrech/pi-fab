@@ -52,7 +52,7 @@ describe("scripts/check.sh", () => {
 
 describe("script=\"@file\" in the loader", () => {
   it("loads the script relative to the workflow file", () => {
-    const { workflow, diagnostics } = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "quick.fabro"));
+    const { workflow, diagnostics } = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "quick.dot"));
     assert.deepEqual(diagnostics, []);
     assert.equal(str(workflow!.nodes.get("checks")!.attrs, "script"), readFileSync(join(BUNDLED_WORKFLOWS, "scripts", "check.sh"), "utf8"));
   });
@@ -61,7 +61,7 @@ describe("script=\"@file\" in the loader", () => {
     const d = dir();
     const { diagnostics } = loadWorkflowSource(
       `digraph X { start [shape=Mdiamond] exit [shape=Msquare] c [shape=parallelogram, script="@scripts/missing.sh"] start -> c -> exit }`,
-      join(d, "x.fabro"),
+      join(d, "x.dot"),
     );
     assert.ok(diagnostics.some((x) => x.level === "error" && /"c": file @scripts\/missing\.sh not found/.test(x.message)));
   });

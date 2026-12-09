@@ -93,7 +93,7 @@ function setup(source: string, script: Script, inputs: Record<string, string> = 
     id: "r1",
     title: "Test task",
     workflow,
-    workflowPath: "/tmp/wf.fabro",
+    workflowPath: "/tmp/wf.dot",
     repo: "/tmp/repo",
     repoName: "repo",
     worktree: "/tmp/repo-run-r1",
@@ -242,11 +242,11 @@ describe("WorkflowRunner", () => {
   });
 
   it("goal with Kiro stylesheet: work with Sonnet, audit with Opus", async () => {
-    const source = readFileSync(join(BUNDLED_WORKFLOWS, "goal.fabro"), "utf8").replace(
+    const source = readFileSync(join(BUNDLED_WORKFLOWS, "goal.dot"), "utf8").replace(
       "max_node_visits=14",
       'max_node_visits=14, model_stylesheet="* { model: kiro/claude-sonnet-5-5; reasoning_effort: high; } #audit { model: kiro/claude-opus-5-5; }"',
     );
-    const { workflow, diagnostics } = loadWorkflowSource(source, join(BUNDLED_WORKFLOWS, "goal.fabro"));
+    const { workflow, diagnostics } = loadWorkflowSource(source, join(BUNDLED_WORKFLOWS, "goal.dot"));
     assert.deepEqual(diagnostics, []);
     const state = createRunState({
       id: "g2", title: "x", workflow: workflow!, workflowPath: "", repo: "", repoName: "", worktree: "/tmp/g", branch: "run/g2", baseBranch: "main", inputs: { task: "x" },
@@ -261,8 +261,8 @@ describe("WorkflowRunner", () => {
   });
 
   it("runs the bundled goal workflow (audit loop, verify ⇄ fixup)", async () => {
-    const source = readFileSync(join(BUNDLED_WORKFLOWS, "goal.fabro"), "utf8");
-    const { workflow, diagnostics } = loadWorkflowSource(source, join(BUNDLED_WORKFLOWS, "goal.fabro"));
+    const source = readFileSync(join(BUNDLED_WORKFLOWS, "goal.dot"), "utf8");
+    const { workflow, diagnostics } = loadWorkflowSource(source, join(BUNDLED_WORKFLOWS, "goal.dot"));
     assert.deepEqual(diagnostics, []);
     const state = createRunState({
       id: "g1", title: "Calculator with memory", workflow: workflow!, workflowPath: "", repo: "", repoName: "", worktree: "/tmp/g", branch: "run/g1", baseBranch: "main",
@@ -307,7 +307,7 @@ describe("WorkflowRunner", () => {
   });
 
   it("runs the Fabro port ImplementPlan (lint loop, two simplify models, verify ⇄ fixup)", async () => {
-    const wfPath = join(BUNDLED_WORKFLOWS, "implement-plan.fabro");
+    const wfPath = join(BUNDLED_WORKFLOWS, "implement-plan.dot");
     const stylesheet =
       'model_stylesheet="* { model: kiro/claude-opus-4-8; } #implement { model: github-copilot/gpt-5.6-sol; } #simplify_sol { model: github-copilot/gpt-5.6-sol; }"';
     const source = readFileSync(wfPath, "utf8").replace("graph [goal=", `graph [${stylesheet}, goal=`);
@@ -369,7 +369,7 @@ describe("WorkflowRunner", () => {
       source?: string,
       hook?: (nodeId: string, state: RunState, runner: WorkflowRunner) => void,
     ) {
-      const wfPath = join(BUNDLED_WORKFLOWS, "versions.fabro");
+      const wfPath = join(BUNDLED_WORKFLOWS, "versions.dot");
       const { workflow, diagnostics } = loadWorkflowSource(source ?? readFileSync(wfPath, "utf8"), wfPath);
       assert.deepEqual(diagnostics.filter((d) => d.level === "error"), []);
       let clock = 1_000_000;
@@ -712,7 +712,7 @@ describe("routing on failed command nodes", () => {
     assert.ok(workflow);
     assert.deepEqual(diagnostics.filter((d) => d.level === "error"), []);
     const state: RunState = createRunState({
-      id: "r1", title: "t", workflow, workflowPath: "/tmp/wf.fabro", repo: "/tmp/repo", repoName: "repo",
+      id: "r1", title: "t", workflow, workflowPath: "/tmp/wf.dot", repo: "/tmp/repo", repoName: "repo",
       worktree: "/tmp/repo-run-r1", branch: "run/r1", baseBranch: "main", inputs: {},
     });
     const { executors } = mockExecutors({}, () => state.currentNode ?? "");

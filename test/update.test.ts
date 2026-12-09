@@ -1,5 +1,5 @@
 // Bringing a finished run up to date with its base branch (key u, or m on a stale run):
-// lib/update.fabro, its scripts, the manager's rules, real git with conflicts, fake pi.
+// lib/update.dot, its scripts, the manager's rules, real git with conflicts, fake pi.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -48,7 +48,7 @@ function makeRepo(): string {
   git(repo, "config", "user.name", "t");
   writeFileSync(join(repo, "calc.py"), CALC);
   writeFileSync(join(repo, ".board", "check.sh"), CHECK);
-  writeFileSync(join(repo, ".board", "workflows", "mini.fabro"), WORKFLOW);
+  writeFileSync(join(repo, ".board", "workflows", "mini.dot"), WORKFLOW);
   git(repo, "add", "-A");
   git(repo, "commit", "-qm", "init");
   return repo;
@@ -123,15 +123,15 @@ async function twoRunsFirstMerged(options: { resolve?: "combine" | "leave-marker
   return { repo, manager, a, b: manager.get(b.id)!.state, prompts };
 }
 
-describe("lib/update.fabro", () => {
+describe("lib/update.dot", () => {
   it("is valid and attached to every run's workflow as the update node", () => {
-    const { workflow, diagnostics } = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "lib", "update.fabro"));
+    const { workflow, diagnostics } = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "lib", "update.dot"));
     assert.deepEqual(diagnostics, []);
     const edges = workflow!.edges.map((e) => `${e.from}->${e.to}`);
     for (const e of ["start->merge_base", "merge_base->checks", "merge_base->resolve", "resolve->no_markers", "no_markers->checks", "no_markers->resolve", "checks->review", "checks->fix", "review->exit", "review->fix"]) {
       assert.ok(edges.includes(e), e);
     }
-    const run = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "feature.fabro"), join(BUNDLED_WORKFLOWS, "lib", "deliver-pr.fabro"), join(BUNDLED_WORKFLOWS, "lib", "update.fabro"));
+    const run = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "feature.dot"), join(BUNDLED_WORKFLOWS, "lib", "deliver-pr.dot"), join(BUNDLED_WORKFLOWS, "lib", "update.dot"));
     assert.equal(run.workflow!.update, "update");
     assert.equal(run.workflow!.delivery, "deliver");
     assert.ok(run.workflow!.nodes.has("update/resolve"));

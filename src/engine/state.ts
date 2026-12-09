@@ -62,7 +62,7 @@ export const DELIVERY_NODE_KEY = "internal.delivery_node";
 
 /** Context key: house node of the update with the base branch, so a failed update can be told apart */
 export const UPDATE_NODE_KEY = "internal.update_node";
-/** Context key: the base branch the update merges in (read by lib/update.fabro as inputs.base) */
+/** Context key: the base branch the update merges in (read by lib/update.dot as inputs.base) */
 export const UPDATE_BASE_KEY = "update_base";
 
 /** Is the run's current node the update node or inside it? */

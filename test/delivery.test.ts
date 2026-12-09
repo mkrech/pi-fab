@@ -10,7 +10,7 @@ import type { CommandOptions, Executors, RunState } from "../src/engine/types.ts
 import { cardHints } from "../src/tui/cards.ts";
 import { attachDelivery, loadRunWorkflow, loadWorkflowFile, loadWorkflowSource } from "../src/workflow/load.ts";
 
-const BUNDLED_DELIVERY = join(BUNDLED_WORKFLOWS, "lib", "deliver-pr.fabro");
+const BUNDLED_DELIVERY = join(BUNDLED_WORKFLOWS, "lib", "deliver-pr.dot");
 
 const roots: string[] = [];
 after(() => {
@@ -24,7 +24,7 @@ after(() => {
 function deliveryFile(): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-delivery-")));
   roots.push(dir);
-  const path = join(dir, "deliver.fabro");
+  const path = join(dir, "deliver.dot");
   writeFileSync(
     path,
     `digraph D {
@@ -64,7 +64,7 @@ function setup(
   const state =
     opts.state ??
     createRunState({
-      id: "d1", title: "T", workflow, workflowPath: "/tmp/w.fabro", repo: "", repoName: "", worktree: "/tmp/w",
+      id: "d1", title: "T", workflow, workflowPath: "/tmp/w.dot", repo: "", repoName: "", worktree: "/tmp/w",
       branch: "run/d1", baseBranch: "main", inputs: { task: "T" },
     });
   const commands: string[] = [];
@@ -99,7 +99,7 @@ function setup(
 
 describe("delivery: attached at load time", () => {
   it("adds an unreachable house node with the child and an edge to the exit", () => {
-    const load = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "quick.fabro"), BUNDLED_DELIVERY);
+    const load = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "quick.dot"), BUNDLED_DELIVERY);
     assert.deepEqual(load.diagnostics, []);
     const wf = load.workflow!;
     assert.equal(wf.delivery, "deliver");
@@ -109,7 +109,7 @@ describe("delivery: attached at load time", () => {
   });
 
   it("picks another node ID if the workflow has a node called deliver (forge-pr)", () => {
-    const load = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "forge-pr.fabro"), BUNDLED_DELIVERY);
+    const load = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "forge-pr.dot"), BUNDLED_DELIVERY);
     assert.deepEqual(load.diagnostics, []);
     assert.equal(load.workflow!.delivery, "deliver_pr");
     assert.ok(load.workflow!.nodes.has("deliver/pr"), "forge-pr's own delivery stays");
@@ -117,13 +117,13 @@ describe("delivery: attached at load time", () => {
   });
 
   it("a missing delivery file is a warning; the workflow loads without delivery", () => {
-    const load = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "quick.fabro"), "/nonexistent/deliver-pr.fabro");
+    const load = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "quick.dot"), "/nonexistent/deliver-pr.dot");
     assert.equal(load.workflow!.delivery, undefined);
     assert.match(load.diagnostics.map((d) => `${d.level}: ${d.message}`).join("\n"), /^warning: Delivery as PR\/MR unavailable/);
   });
 
   it("the New Run dialog and pi-fab check see the workflow without delivery", () => {
-    assert.equal(loadWorkflowFile(join(BUNDLED_WORKFLOWS, "quick.fabro")).workflow!.delivery, undefined);
+    assert.equal(loadWorkflowFile(join(BUNDLED_WORKFLOWS, "quick.dot")).workflow!.delivery, undefined);
   });
 
   it("pull_request must be true or false", () => {
@@ -410,20 +410,20 @@ describe("delivery: load edge cases", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-delivery-")));
     roots.push(dir);
     writeFileSync(
-      join(dir, "child.fabro"),
+      join(dir, "child.dot"),
       `digraph C { graph [pull_request=true] start [shape=Mdiamond] exit [shape=Msquare]
         own [shape=house, stack.child_workflow="${BUNDLED_DELIVERY}"]
         start -> own
         own -> exit [condition="outcome=succeeded"] }`,
     );
     writeFileSync(
-      join(dir, "parent.fabro"),
+      join(dir, "parent.dot"),
       `digraph P { start [shape=Mdiamond] exit [shape=Msquare]
-        sub [shape=house, stack.child_workflow="child.fabro"]
+        sub [shape=house, stack.child_workflow="child.dot"]
         start -> sub
         sub -> exit [condition="outcome=succeeded"] }`,
     );
-    const messages = loadWorkflowFile(join(dir, "parent.fabro")).diagnostics.map((d) => d.message);
+    const messages = loadWorkflowFile(join(dir, "parent.dot")).diagnostics.map((d) => d.message);
     assert.equal(messages.filter((m) => /pull_request=true/.test(m)).length, 1, messages.join("\n"));
     assert.match(messages.join("\n"), /pull_request=true of the sub-workflow is ignored/);
   });
@@ -431,9 +431,9 @@ describe("delivery: load edge cases", () => {
   it("pull_request=true in the delivery file itself is reported as ignored", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-delivery-")));
     roots.push(dir);
-    const path = join(dir, "deliver.fabro");
+    const path = join(dir, "deliver.dot");
     writeFileSync(path, `digraph D { graph [pull_request=true] start [shape=Mdiamond] exit [shape=Msquare] start -> exit }`);
-    const load = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "quick.fabro"), path);
+    const load = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "quick.dot"), path);
     assert.ok(load.workflow!.delivery, "attached anyway");
     assert.match(load.diagnostics.map((d) => d.message).join("\n"), /pull_request=true in .* is ignored/);
   });
@@ -441,22 +441,22 @@ describe("delivery: load edge cases", () => {
   it("pull_request=true in a sub-workflow is reported as ignored", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-delivery-")));
     roots.push(dir);
-    writeFileSync(join(dir, "child.fabro"), WORK(", pull_request=true"));
+    writeFileSync(join(dir, "child.dot"), WORK(", pull_request=true"));
     writeFileSync(
-      join(dir, "parent.fabro"),
+      join(dir, "parent.dot"),
       `digraph P { start [shape=Mdiamond] exit [shape=Msquare]
-        sub [shape=house, stack.child_workflow="child.fabro"]
+        sub [shape=house, stack.child_workflow="child.dot"]
         start -> sub
         sub -> exit [condition="outcome=succeeded"] }`,
     );
-    const warnings = loadWorkflowFile(join(dir, "parent.fabro")).diagnostics.map((d) => d.message).join("\n");
+    const warnings = loadWorkflowFile(join(dir, "parent.dot")).diagnostics.map((d) => d.message).join("\n");
     assert.match(warnings, /pull_request=true of the sub-workflow is ignored/);
   });
 
   it("a directory instead of a delivery file is a warning, not a crash", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-delivery-")));
     roots.push(dir);
-    const load = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "quick.fabro"), dir);
+    const load = loadRunWorkflow(join(BUNDLED_WORKFLOWS, "quick.dot"), dir);
     assert.equal(load.workflow!.delivery, undefined);
     assert.match(load.diagnostics.map((d) => d.message).join("\n"), /Delivery as PR\/MR unavailable/);
   });

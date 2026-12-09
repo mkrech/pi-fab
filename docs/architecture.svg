@@ -66,9 +66,9 @@
   <!-- Column 3: outside the process -->
   <rect x="760" y="90" width="310" height="110" class="box" fill="#fff" stroke="#888"/>
   <text x="780" y="116" class="t">Workflows</text>
-  <text x="780" y="136" class="s">.board/workflows/*.fabro (repo)</text>
+  <text x="780" y="136" class="s">.board/workflows/*.dot (repo)</text>
   <text x="780" y="154" class="s">examples/workflows (bundled)</text>
-  <text x="780" y="172" class="s">lib/deliver-pr.fabro · lib/update.fabro</text>
+  <text x="780" y="172" class="s">lib/deliver-pr.dot · lib/update.dot</text>
   <text x="780" y="189" class="l">src/workflow: parse, validate, templates</text>
 
   <rect x="760" y="240" width="310" height="110" class="box" fill="#fff" stroke="#888"/>

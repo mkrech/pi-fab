@@ -12,7 +12,7 @@
 // Needs: origin on GitHub or GitLab (or PI_FAB_FORGE=github|gitlab), gh or glab logged in
 // (gh auth login / glab auth login). After the run the card shows the PR link; merge it there
 // and remove the run with d.
-// pi-fab uses .board/workflows/lib/deliver-pr.fabro of the repo if it exists (pi-fab init
+// pi-fab uses .board/workflows/lib/deliver-pr.dot of the repo if it exists (pi-fab init
 // copies this file there), otherwise this one.
 // delivery=true marks it as a delivery: a workflow that contains it (also as an inline copy)
 // delivers itself, so pull_request=true does not deliver it a second time.

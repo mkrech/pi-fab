@@ -159,11 +159,11 @@ export function demoExecutors(run: RunState): Executors {
 }
 
 const SEED: { workflow: string; title: string; repo: string; delay: number }[] = [
-  { workflow: "feature.fabro", title: "Add rate limiting to auth endpoints", repo: "api-server", delay: 0 },
-  { workflow: "quick.fabro", title: "Add --verbose flag to run command", repo: "cli-tools", delay: 700 },
-  { workflow: "bugfix.fabro", title: "Fix config parsing for nested values", repo: "cli-tools", delay: 1400 },
-  { workflow: "feature.fabro", title: "Migrate to React Router v7", repo: "web-dashboard", delay: 2100 },
-  { workflow: "quick.fabro", title: "Export utility type helpers", repo: "shared-types", delay: 2800 },
+  { workflow: "feature.dot", title: "Add rate limiting to auth endpoints", repo: "api-server", delay: 0 },
+  { workflow: "quick.dot", title: "Add --verbose flag to run command", repo: "cli-tools", delay: 700 },
+  { workflow: "bugfix.dot", title: "Fix config parsing for nested values", repo: "cli-tools", delay: 1400 },
+  { workflow: "feature.dot", title: "Migrate to React Router v7", repo: "web-dashboard", delay: 2100 },
+  { workflow: "quick.dot", title: "Export utility type helpers", repo: "shared-types", delay: 2800 },
 ];
 
 export function createDemoManager(): RunManager {

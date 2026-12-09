@@ -8,10 +8,10 @@ import { loadWorkflowFile } from "../src/workflow/load.ts";
 describe("bundled workflows", () => {
   // building blocks in lib/ are held to the same standard
   const files = [
-    ...readdirSync(BUNDLED_WORKFLOWS).filter((f) => f.endsWith(".fabro")),
-    ...readdirSync(join(BUNDLED_WORKFLOWS, "lib")).filter((f) => f.endsWith(".fabro")).map((f) => join("lib", f)),
+    ...readdirSync(BUNDLED_WORKFLOWS).filter((f) => f.endsWith(".dot")),
+    ...readdirSync(join(BUNDLED_WORKFLOWS, "lib")).filter((f) => f.endsWith(".dot")).map((f) => join("lib", f)),
   ];
-  it("include lib/deliver-pr.fabro", () => assert.ok(files.includes(join("lib", "deliver-pr.fabro"))));
+  it("include lib/deliver-pr.dot", () => assert.ok(files.includes(join("lib", "deliver-pr.dot"))));
   it("exist", () => assert.ok(files.length >= 3));
   for (const file of files) {
     it(`${file} is valid without errors or warnings`, () => {

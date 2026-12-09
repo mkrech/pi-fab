@@ -18,11 +18,11 @@ export const MAX_SUBFLOW_DEPTH = 3;
 
 /**
  * Does this sub-workflow deliver the run as a PR/MR? Marked with graph [delivery=true]; a file
- * named deliver-pr.fabro counts too (copies made before the marker existed). Inline copies
+ * named deliver-pr.dot (or .fabro) counts too (copies made before the marker existed). Inline copies
  * (stack.child_dot_source) are recognised by the marker only.
  */
 export function isDeliverySubflow(sub: Subflow): boolean {
-  return sub.delivery === true || /(^|[\\/])deliver-pr\.fabro$/.test(sub.source);
+  return sub.delivery === true || /(^|[\\/])deliver-pr\.(dot|fabro)$/.test(sub.source);
 }
 
 export interface Subflow {
@@ -32,7 +32,7 @@ export interface Subflow {
   entry: string;
   /** Child workflow file (absolute) or "inline" */
   source: string;
-  /** The child is a delivery as PR/MR (graph attribute delivery=true, e.g. lib/deliver-pr.fabro) */
+  /** The child is a delivery as PR/MR (graph attribute delivery=true, e.g. lib/deliver-pr.dot) */
   delivery?: true;
   /** Name of the child graph */
   name: string;

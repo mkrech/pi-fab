@@ -91,7 +91,7 @@ describe("scripts/ticket/resolve.sh", () => {
 
 describe("implement-ticket workflow", () => {
   it("is valid, named as the board preselects it, and asks only for task and ticket", () => {
-    const { workflow, diagnostics } = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "implement-ticket.fabro"));
+    const { workflow, diagnostics } = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "implement-ticket.dot"));
     assert.deepEqual(diagnostics, []);
     assert.equal(workflow!.name, TICKET_WORKFLOW);
     assert.match(str(workflow!.attrs, "goal") ?? "", /\{\{ inputs\.ticket \}\}/);
@@ -101,7 +101,7 @@ describe("implement-ticket workflow", () => {
   });
 
   it("has no gate: implement, checks with fix loop, review, resolve", () => {
-    const { workflow } = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "implement-ticket.fabro"));
+    const { workflow } = loadWorkflowFile(join(BUNDLED_WORKFLOWS, "implement-ticket.dot"));
     const nodes = [...workflow!.nodes.values()];
     assert.equal(nodes.filter((n) => n.type === "human").length, 0);
     const edges = workflow!.edges.map((e) => `${e.from}->${e.to}`);
@@ -160,7 +160,7 @@ describe("starting a ticket", () => {
     assert.match(text, /ticket\s+\.scratch\/calc\/issues\/01-add\.md/);
     dialog.handleInput("\r");
     assert.ok(submitted, "⏎ starts right away");
-    assert.match(submitted.workflowPath, /implement-ticket\.fabro$/);
+    assert.match(submitted.workflowPath, /implement-ticket\.dot$/);
     assert.deepEqual(submitted.inputs, { task: "01: Add", ticket: ".scratch/calc/issues/01-add.md" });
   });
 
@@ -173,7 +173,7 @@ describe("starting a ticket", () => {
     for (let i = 0; i < 20 && !/◀ Quick/.test(strip(dialog.render(120))); i++) dialog.handleInput("\x1b[C");
     assert.match(strip(dialog.render(120)), /◀ Quick/);
     dialog.handleInput("\x13"); // ctrl+s
-    assert.match(submitted!.workflowPath, /quick\.fabro$/);
+    assert.match(submitted!.workflowPath, /quick\.dot$/);
     assert.deepEqual(submitted!.inputs, { task: "01: Add" });
   });
 });

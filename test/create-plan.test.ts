@@ -25,7 +25,7 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 }
 
-const WF_PATH = join(BUNDLED_WORKFLOWS, "create-plan.fabro");
+const WF_PATH = join(BUNDLED_WORKFLOWS, "create-plan.dot");
 const { workflow, diagnostics } = loadWorkflowFile(WF_PATH);
 
 /** Repo with a committed spec and a run worktree in which `files` are changed and committed */
@@ -229,7 +229,7 @@ describe("create-plan", () => {
 });
 
 describe("create-plan-from-task", () => {
-  const path = join(BUNDLED_WORKFLOWS, "create-plan-from-task.fabro");
+  const path = join(BUNDLED_WORKFLOWS, "create-plan-from-task.dot");
   const loaded = loadWorkflowFile(path);
 
   it("is valid, needs only the task and shares prompt and check script with create-plan", () => {

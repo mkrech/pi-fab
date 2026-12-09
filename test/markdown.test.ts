@@ -76,7 +76,7 @@ describe("Markdown in the views", () => {
 
   it("renders the last response of an agent stage in the details as Markdown", () => {
     const { workflow } = loadWorkflowSource(`digraph X { start [shape=Mdiamond] exit [shape=Msquare] plan [prompt="p"] start -> plan -> exit }`);
-    const state = createRunState({ id: "r1", title: "Calc", workflow: workflow!, workflowPath: "x.fabro", repo: "/r", repoName: "r", worktree: "/r", branch: "run/r1", baseBranch: "main", inputs: {} });
+    const state = createRunState({ id: "r1", title: "Calc", workflow: workflow!, workflowPath: "x.dot", repo: "/r", repoName: "r", worktree: "/r", branch: "run/r1", baseBranch: "main", inputs: {} });
     state.history.push({ nodeId: "plan", type: "agent", label: "Plan", visit: 1, status: "succeeded", startedAt: 0, endedAt: 1 });
     state.context["response.plan"] = "## Steps\n\n- **one**\n- `two`";
     const text = strip(renderDetail({ run: state, stageIndex: 0, scroll: 0, unvisited: [], now: 2 }, 120, 30));
@@ -107,7 +107,7 @@ describe("the runner marks what a gate shows", () => {
 
   async function pendingAfter(source: string): Promise<PendingQuestion> {
     const { workflow } = loadWorkflowSource(source);
-    const state = createRunState({ id: "r", title: "t", workflow: workflow!, workflowPath: "x.fabro", repo: "/r", repoName: "r", worktree: "/r", branch: "run/r", baseBranch: "main", inputs: {} });
+    const state = createRunState({ id: "r", title: "t", workflow: workflow!, workflowPath: "x.dot", repo: "/r", repoName: "r", worktree: "/r", branch: "run/r", baseBranch: "main", inputs: {} });
     const runner = new WorkflowRunner(workflow!, state, executors);
     void runner.run();
     const start = Date.now();

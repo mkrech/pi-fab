@@ -1,4 +1,4 @@
-# Merges the base branch into the run branch (lib/update.fabro). Routing (output_schema="routing"):
+# Merges the base branch into the run branch (lib/update.dot). Routing (output_schema="routing"):
 #   up to date already, or merged cleanly: outcome succeeded (a clean merge is committed)
 #   conflicts: the merge stays in progress with the conflict markers in the files, so the next
 #     stage resolves them in place; outcome failed with preferred_next_label "conflicts" and the

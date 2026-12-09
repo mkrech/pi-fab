@@ -9,6 +9,25 @@ import { type Workflow, type WorkflowNode, bool, buildWorkflow } from "./model.t
 import { expandSubflows, inlineSubflow, isDeliverySubflow } from "./subflow.ts";
 import { type Diagnostic, hasErrors, validateWorkflow } from "./validate.ts";
 
+/** Extensions of workflow files: .dot, and .fabro from earlier versions of pi-fab */
+export const WORKFLOW_EXTENSIONS = [".dot", ".fabro"] as const;
+
+/**
+ * The workflow file at path, or the same name with the other extension when only that exists:
+ * a repo set up with .fabro files keeps working when a workflow names its child "x.dot", and
+ * the other way round.
+ */
+export function workflowFile(path: string): string {
+  if (existsSync(path)) return path;
+  const ext = WORKFLOW_EXTENSIONS.find((e) => path.endsWith(e));
+  if (!ext) return path;
+  for (const other of WORKFLOW_EXTENSIONS) {
+    const candidate = path.slice(0, -ext.length) + other;
+    if (other !== ext && existsSync(candidate)) return candidate;
+  }
+  return path;
+}
+
 export interface LoadResult {
   workflow?: Workflow;
   diagnostics: Diagnostic[];
@@ -62,7 +81,7 @@ export function loadWorkflowSource(source: string, sourcePath?: string, chain: s
     diagnostics.push(
       ...expandSubflows(
         workflow,
-        (ref) => (ref.startsWith("~/") ? resolve(homedir(), ref.slice(2)) : resolve(baseDir, ref)),
+        (ref) => workflowFile(ref.startsWith("~/") ? resolve(homedir(), ref.slice(2)) : resolve(baseDir, ref)),
         nextChain,
         (path, c) => (existsSync(path) && statSync(path).isFile() ? loadWorkflowFile(path, c) : { diagnostics: [] }),
         (src, dir, c) => loadWorkflowSource(src, undefined, c, dir),
@@ -118,7 +137,7 @@ export function deliveryUnavailableReason(load: LoadResult): string | undefined 
 
 /**
  * Load a workflow for a run: like loadWorkflowFile, plus the delivery (`deliveryPath`, usually
- * lib/deliver-pr.fabro) attached with attachDelivery. Without deliveryPath, or if the workflow
+ * lib/deliver-pr.dot) attached with attachDelivery. Without deliveryPath, or if the workflow
  * has errors, the result is that of loadWorkflowFile.
  */
 export function loadRunWorkflow(path: string, deliveryPath?: string, updatePath?: string): LoadResult {
@@ -136,7 +155,7 @@ export const UPDATE_UNAVAILABLE = "Update with the base branch unavailable";
 export const UPDATE_LABEL = "Update with base";
 
 /**
- * Attach the update sub-workflow (lib/update.fabro) as a house node "update" (update_2 … if the
+ * Attach the update sub-workflow (lib/update.dot) as a house node "update" (update_2 … if the
  * name is taken), like attachDelivery: unreachable from the start, with an edge to the exit on
  * success; the runner enters it for u. Errors in the file are a warning, then u is unavailable.
  */

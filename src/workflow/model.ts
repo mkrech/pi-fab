@@ -105,13 +105,13 @@ export interface Workflow {
   /** Expanded sub-workflows by house node ID */
   subflows?: Map<string, Subflow>;
   /**
-   * House node of the attached delivery (lib/deliver-pr.fabro), only in workflows loaded for a
+   * House node of the attached delivery (lib/deliver-pr.dot), only in workflows loaded for a
    * run (loadRunWorkflow). Not reachable from the start: the runner enters it after the exit
    * (pull_request=true) or when a finished run is delivered with p.
    */
   delivery?: string;
   /**
-   * House node of the attached update (lib/update.fabro): merges the base branch into the run,
+   * House node of the attached update (lib/update.dot): merges the base branch into the run,
    * resolves conflicts, checks and reviews. Like the delivery not reachable from the start; the
    * runner enters it when a finished run is brought up to date (key u, or m on a stale run).
    */
