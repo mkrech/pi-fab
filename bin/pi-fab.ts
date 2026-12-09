@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pi-fab: Kanban TUI that runs Fabro workflows (DOT) with the pi coding agent.
+// pi-fab: Kanban TUI that runs workflows (DOT graphs) with the pi coding agent.
 
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -14,7 +14,7 @@ import { GitError, checkGitVersion, repoRoot } from "../src/exec/git.ts";
 import { BoardApp } from "../src/tui/app.ts";
 import { loadWorkflowFile } from "../src/workflow/load.ts";
 
-const HELP = `pi-fab – run Fabro workflows with pi on a Kanban board
+const HELP = `pi-fab – a Kanban board that runs your workflows with pi
 
 Usage:
   pi-fab [repo]            open the board for a git repo (default: current directory)
