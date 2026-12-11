@@ -4,6 +4,8 @@ What changed in each release of pi-fab. pi shows the entries newer than your ins
 
 ## [Unreleased]
 
+- Docs: the condition language in `docs/workflows.md`, with how backslashes in quoted values are read
+
 ## [0.5.8] - 2026-12-11
 
 - Fixed: a stray `{` followed by an unmatched `"` in an agent's answer or a command's output (a compiler error, say) hid the routing directive after it, so a command node with `output_schema="routing"` failed with "no routing directive"
