@@ -65,7 +65,7 @@ pi-fab itself needs no pi extension, only a pi with at least one usable model. I
 
 The default model and thinking level live in `~/.pi/agent/settings.json` (`defaultProvider`, `defaultModel`, `defaultThinkingLevel`), see [Models](workflows.md#models). If a workflow restricts `pi.extensions`, the provider and subagent extensions must be in the list.
 
-Only one pi-fab instance runs per repo (lock `.board/lock`); within it, any number of runs can run in parallel. For continuous operation or access from another machine, start pi-fab in a herdr pane.
+The runs of a repo live in one daemon per repo (lock `.board/lock`), which `pi-fab` starts on demand; within it, any number of runs can run in parallel, and closing the board leaves them running (see [Runs in the background](board.md#runs-in-the-background)). For access from another machine, start pi-fab in a herdr pane.
 
 ## Where the worktrees live
 
@@ -89,8 +89,9 @@ Relative paths are relative to the repo; `--worktrees=<dir>` works too. A direct
 | `.scratch/<feature>/issues/<NN>-<slug>.md` | tickets for the [backlog](backlog.md) (`/to-tickets`) | yes |
 | `.board/runs/<id>.json` | state of the runs | no |
 | `.board/sessions/<id>/` | pi sessions of the runs (with subagent results) | no |
-| `.board/lock` | lock of the running instance | no |
+| `.board/lock` | lock of the repo's daemon | no |
+| `.board/daemon.log` | log of the daemon | no |
 | `../<repo>-run-<id>/` | worktree of a run, branch `run/<id>`; elsewhere with `--worktrees` (see [Where the worktrees live](#where-the-worktrees-live)) | own branch |
-| `~/.pi-fab/boards/<repo>-<hash>.sock` | control socket of the running board, for the [pi extension](control-from-pi.md) (outside the repo) | – |
+| `~/.pi-fab/boards/<repo>-<hash>.sock` | control socket of the repo's daemon, for the board and the [pi extension](control-from-pi.md) (outside the repo) | – |
 
-pi-fab excludes the local entries (`runs/`, `sessions/`, `lock`, `lock.takeover` and a worktree directory inside the repo) via `.git/info/exclude`; the repo's `.gitignore` stays unchanged.
+pi-fab excludes the local entries (`runs/`, `sessions/`, `lock`, `lock.takeover`, `daemon.log` and a worktree directory inside the repo) via `.git/info/exclude`; the repo's `.gitignore` stays unchanged.

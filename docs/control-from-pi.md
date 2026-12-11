@@ -1,6 +1,6 @@
 # Control from pi
 
-A running pi-fab can be read and answered from any pi session on the same machine, for example with the board in an upper pane and pi below it. The package includes a pi extension for this:
+The runs of a repo can be read and answered from any pi session on the same machine, for example with the board in an upper pane and pi below it. pi talks to the repo's daemon, so this works while no board is open too, as long as the daemon runs (see [Runs in the background](board.md#runs-in-the-background)). The package includes a pi extension for this:
 
 ```bash
 pi install npm:pi-fab        # once, user-wide (from a checkout: pi install ./pi-fab; to try it: pi -e ./pi-fab/extension/pi-fab.ts)

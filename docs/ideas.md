@@ -2,13 +2,13 @@
 
 Collected ideas, not yet implemented. Order without priority.
 
-Done since they were collected: the board's state reachable from pi over a Unix socket (`src/control/`, a first step of the daemon idea below: the board process serves it, the TUI stays in that process), tickets from `/to-tickets` as a backlog that start runs (docs/backlog.md), and an agent that resolves merge conflicts when a run is brought up to date with its base (`u`, docs/board.md, "Updating a run").
+Done since they were collected: the board's state reachable from pi over a Unix socket (`src/control/`), the daemon per repo with the board as its client (`pi-fab serve`, docs/board.md, "Runs in the background"; the server section below is kept as the history of the idea), tickets from `/to-tickets` as a backlog that start runs (docs/backlog.md), and an agent that resolves merge conflicts when a run is brought up to date with its base (`u`, docs/board.md, "Updating a run").
 
 Fabro describes its model as a *dark software factory*: humans define specs, gates and verification, the factory handles the rest. The following stages – server, environments and sandboxes – are steps toward that: away from the local process of the TUI, toward runs that keep running unattended and isolated.
 
 ## pi-fab as a server
 
-Today the runs live in the process of the TUI: if you quit pi-fab, the pi processes end too.
+Done in 0.6 as one daemon per repo (`src/daemon.ts`, `src/control/remote-board.ts`). Before, the runs lived in the process of the TUI: if you quit pi-fab, the pi processes ended too. Still open from this section: one board across several repos, notifications for gates while no board is open, a web view.
 
 ### Stopgap (without code changes)
 

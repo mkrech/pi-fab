@@ -10,6 +10,7 @@ import { WorkflowRunner } from "../engine/runner.ts";
 import { DELIVERY_NODE_KEY, UPDATE_NODE_KEY, createRunState, deliveryStateBlocker, inDelivery, inUpdate, prUrlOf } from "../engine/state.ts";
 import type { Executors, LogEntry, QuestionAnswer, RunState } from "../engine/types.ts";
 import * as gitOps from "../exec/git.ts";
+import type { Board } from "./board.ts";
 import { type LockInfo, acquireLock } from "./lock.ts";
 import { createLocalExecutors } from "../exec/local.ts";
 import { DELIVERY_UNAVAILABLE, type LoadResult, UPDATE_UNAVAILABLE, deliveryUnavailableReason, isFile, loadRunWorkflow, loadWorkflowFile, workflowFile } from "../workflow/load.ts";
@@ -37,6 +38,8 @@ export interface ManagedRun {
   state: RunState;
   runner?: WorkflowRunner;
   log: LogEntry[];
+  /** Entries dropped from the front of log (MAX_LOG), so log[i] is entry logDropped + i */
+  logDropped?: number;
 }
 
 export interface ManagerOptions {
@@ -100,7 +103,87 @@ function shortId(): string {
   return randomBytes(3).toString("hex");
 }
 
-export class RunManager {
+/** Update sub-workflow of a board dir: its own workflows/lib/update.dot, otherwise the bundled one */
+export function updatePathOf(boardDir: string): string {
+  const own = workflowFile(join(boardDir, "workflows", "lib", "update.dot"));
+  return isFile(own) ? own : join(BUNDLED_WORKFLOWS, "lib", "update.dot");
+}
+
+/** Delivery sub-workflow of a board dir: its own workflows/lib/deliver-pr.dot, otherwise the bundled one */
+export function deliveryPathOf(boardDir: string): string {
+  const own = workflowFile(join(boardDir, "workflows", "lib", "deliver-pr.dot"));
+  return isFile(own) ? own : join(BUNDLED_WORKFLOWS, "lib", "deliver-pr.dot");
+}
+
+/** What m merges: for runs with versions the last published version, otherwise the run branch */
+export function mergeTargetOf(s: RunState): { ref: string; label: string } {
+  const last = s.versions?.at(-1);
+  return last ? { ref: last.tag, label: `v${last.n} (${last.tag})` } : { ref: s.branch, label: s.branch };
+}
+
+/**
+ * The new time budget for a change: absolute ("30m") or relative ("+15m", "-5m"), at least one
+ * minute. Throws for a spec that is not a duration.
+ */
+export function nextBudget(currentMs: number | undefined, spec: string): number {
+  const m = /^\s*([+-]?)\s*(.+)$/.exec(spec);
+  const amount = m ? parseDuration(m[2]) : undefined;
+  if (amount === undefined) throw new Error(`"${spec}" is not a duration (e.g. 30m, +15m, 1h)`);
+  const sign = m![1];
+  const current = currentMs ?? 0;
+  return Math.max(60_000, sign === "+" ? current + amount : sign === "-" ? current - amount : amount);
+}
+
+/**
+ * The workflows of a board dir (its workflows/, then the bundled ones whose name the repo does
+ * not use), each loaded, with the inputs.X its graph asks for.
+ */
+export function listWorkflowsOf(boardDir: string): WorkflowInfo[] {
+  const result: WorkflowInfo[] = [];
+  // File names without extension from the repo; examples with the same name are hidden
+  const repoNames = new Set<string>();
+  const stem = (file: string) => file.replace(/\.(fabro|dot)$/, "");
+  const scan = (dir: string, bundled: boolean) => {
+    if (!existsSync(dir)) return;
+    for (const file of readdirSync(dir).sort()) {
+      if (!file.endsWith(".dot") && !file.endsWith(".fabro")) continue;
+      if (bundled && repoNames.has(stem(file))) continue;
+      if (!bundled) repoNames.add(stem(file));
+      const path = join(dir, file);
+      const load = loadWorkflowFile(path);
+      const inputs = new Set<string>();
+      if (load.workflow) {
+        const texts = [str(load.workflow.attrs, "goal") ?? "", str(load.workflow.attrs, "model_stylesheet") ?? ""];
+        for (const t of texts) for (const p of placeholders(t)) if (p.startsWith("inputs.")) inputs.add(p.slice(7));
+        // Nodes of sub-workflows need only the inputs their house nodes do not map
+        const subflows = load.workflow.subflows;
+        for (const node of load.workflow.nodes.values()) {
+          const mapped = new Set((node.scope ?? []).flatMap((h) => Object.keys(subflows?.get(h)?.inputs ?? {})));
+          const own = [str(node.attrs, "prompt") ?? "", str(node.attrs, "script") ?? ""];
+          if (node.type === "stack.manager_loop") {
+            const sub = subflows?.get(node.id);
+            own.push(...Object.values(sub?.inputs ?? {}));
+            // the child's goal sees the inputs this house node maps, too
+            const ownMapped = new Set([...mapped, ...Object.keys(sub?.inputs ?? {})]);
+            for (const p of placeholders(sub?.goal ?? "")) if (p.startsWith("inputs.") && !ownMapped.has(p.slice(7))) inputs.add(p.slice(7));
+          }
+          for (const t of own) for (const p of placeholders(t)) if (p.startsWith("inputs.") && !mapped.has(p.slice(7))) inputs.add(p.slice(7));
+        }
+      }
+      // the dialog refuses to start a run that promises a PR/MR it cannot open
+      if (load.workflow && bool(load.workflow.attrs, "pull_request") && !hasErrors(load.diagnostics)) {
+        const why = deliveryUnavailableReason(loadRunWorkflow(path, deliveryPathOf(boardDir), updatePathOf(boardDir)));
+        if (why) load.diagnostics.push({ level: "error", message: `pull_request=true, but the delivery as PR/MR is unavailable: ${why}` });
+      }
+      result.push({ path, name: load.workflow?.name ?? file, bundled, load, inputs: [...inputs] });
+    }
+  };
+  scan(join(boardDir, "workflows"), false);
+  scan(BUNDLED_WORKFLOWS, true);
+  return result;
+}
+
+export class RunManager implements Board {
   readonly repo: string;
   readonly repoName: string;
   private readonly options: ManagerOptions;
@@ -154,6 +237,11 @@ export class RunManager {
 
   get(id: string): ManagedRun | undefined {
     return this.runs.get(id);
+  }
+
+  /** The log of every run is kept here anyway (see appendLog) */
+  watch(_id: string): () => void {
+    return () => {};
   }
 
   // ---------------------------------------------------------------- Lock
@@ -210,7 +298,7 @@ export class RunManager {
       if (!exclude) return;
       mkdirSync(dirname(exclude), { recursive: true });
       const current = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
-      const wanted = ["/.board/runs/", "/.board/sessions/", "/.board/lock", "/.board/lock.takeover"];
+      const wanted = ["/.board/runs/", "/.board/sessions/", "/.board/lock", "/.board/lock.takeover", "/.board/daemon.log"];
       // a worktree directory inside the repo must not show up as untracked in the main checkout
       const dir = this.worktreeDir;
       if (dir) {
@@ -271,48 +359,7 @@ export class RunManager {
   // ---------------------------------------------------------------- Workflows
 
   listWorkflows(): WorkflowInfo[] {
-    const result: WorkflowInfo[] = [];
-    // File names without extension from the repo; examples with the same name are hidden
-    const repoNames = new Set<string>();
-    const stem = (file: string) => file.replace(/\.(fabro|dot)$/, "");
-    const scan = (dir: string, bundled: boolean) => {
-      if (!existsSync(dir)) return;
-      for (const file of readdirSync(dir).sort()) {
-        if (!file.endsWith(".dot") && !file.endsWith(".fabro")) continue;
-        if (bundled && repoNames.has(stem(file))) continue;
-        if (!bundled) repoNames.add(stem(file));
-        const path = join(dir, file);
-        const load = loadWorkflowFile(path);
-        const inputs = new Set<string>();
-        if (load.workflow) {
-          const texts = [str(load.workflow.attrs, "goal") ?? "", str(load.workflow.attrs, "model_stylesheet") ?? ""];
-          for (const t of texts) for (const p of placeholders(t)) if (p.startsWith("inputs.")) inputs.add(p.slice(7));
-          // Nodes of sub-workflows need only the inputs their house nodes do not map
-          const subflows = load.workflow.subflows;
-          for (const node of load.workflow.nodes.values()) {
-            const mapped = new Set((node.scope ?? []).flatMap((h) => Object.keys(subflows?.get(h)?.inputs ?? {})));
-            const own = [str(node.attrs, "prompt") ?? "", str(node.attrs, "script") ?? ""];
-            if (node.type === "stack.manager_loop") {
-              const sub = subflows?.get(node.id);
-              own.push(...Object.values(sub?.inputs ?? {}));
-              // the child's goal sees the inputs this house node maps, too
-              const ownMapped = new Set([...mapped, ...Object.keys(sub?.inputs ?? {})]);
-              for (const p of placeholders(sub?.goal ?? "")) if (p.startsWith("inputs.") && !ownMapped.has(p.slice(7))) inputs.add(p.slice(7));
-            }
-            for (const t of own) for (const p of placeholders(t)) if (p.startsWith("inputs.") && !mapped.has(p.slice(7))) inputs.add(p.slice(7));
-          }
-        }
-        // the dialog refuses to start a run that promises a PR/MR it cannot open
-        if (load.workflow && bool(load.workflow.attrs, "pull_request") && !hasErrors(load.diagnostics)) {
-          const why = deliveryUnavailableReason(loadRunWorkflow(path, this.deliveryPath(), this.updatePath()));
-          if (why) load.diagnostics.push({ level: "error", message: `pull_request=true, but the delivery as PR/MR is unavailable: ${why}` });
-        }
-        result.push({ path, name: load.workflow?.name ?? file, bundled, load, inputs: [...inputs] });
-      }
-    };
-    scan(join(this.boardDir, "workflows"), false);
-    scan(BUNDLED_WORKFLOWS, true);
-    return result;
+    return listWorkflowsOf(this.boardDir);
   }
 
   // ---------------------------------------------------------------- Creating and controlling runs
@@ -479,8 +526,7 @@ export class RunManager {
 
   /** Update sub-workflow: the repo's .board/workflows/lib/update.dot, otherwise the bundled one */
   updatePath(): string {
-    const own = workflowFile(join(this.boardDir, "workflows", "lib", "update.dot"));
-    return isFile(own) ? own : join(BUNDLED_WORKFLOWS, "lib", "update.dot");
+    return updatePathOf(this.boardDir);
   }
 
   /**
@@ -557,8 +603,7 @@ export class RunManager {
 
   /** Delivery sub-workflow: the repo's .board/workflows/lib/deliver-pr.dot, otherwise the bundled one */
   deliveryPath(): string {
-    const own = workflowFile(join(this.boardDir, "workflows", "lib", "deliver-pr.dot"));
-    return isFile(own) ? own : join(BUNDLED_WORKFLOWS, "lib", "deliver-pr.dot");
+    return deliveryPathOf(this.boardDir);
   }
 
   /** Can this run be delivered as a PR/MR (key p)? Otherwise returns the reason */
@@ -657,7 +702,11 @@ export class RunManager {
       last.text += entry.text;
     } else {
       run.log.push({ ...entry, append: false });
-      if (run.log.length > MAX_LOG) run.log.splice(0, run.log.length - MAX_LOG);
+      if (run.log.length > MAX_LOG) {
+        const drop = run.log.length - MAX_LOG;
+        run.log.splice(0, drop);
+        run.logDropped = (run.logDropped ?? 0) + drop;
+      }
     }
     this.notify();
   }
@@ -705,12 +754,7 @@ export class RunManager {
   setBudget(id: string, spec: string): number {
     const run = this.runs.get(id);
     if (!run) throw new Error("Run not found");
-    const m = /^\s*([+-]?)\s*(.+)$/.exec(spec);
-    const amount = m ? parseDuration(m[2]) : undefined;
-    if (amount === undefined) throw new Error(`"${spec}" is not a duration (e.g. 30m, +15m, 1h)`);
-    const sign = m![1];
-    const current = run.state.budgetMs ?? 0;
-    const next = Math.max(60_000, sign === "+" ? current + amount : sign === "-" ? current - amount : amount);
+    const next = nextBudget(run.state.budgetMs, spec);
     if (run.runner && (run.state.status === "running" || run.state.status === "waiting")) run.runner.setBudget(next);
     else run.state.budgetMs = next;
     this.persistNow(run.state);
@@ -733,9 +777,7 @@ export class RunManager {
    */
   mergeTarget(id: string): { ref: string; label: string } | undefined {
     const s = this.runs.get(id)?.state;
-    if (!s) return undefined;
-    const last = s.versions?.at(-1);
-    return last ? { ref: last.tag, label: `v${last.n} (${last.tag})` } : { ref: s.branch, label: s.branch };
+    return s ? mergeTargetOf(s) : undefined;
   }
 
   /**

@@ -15,7 +15,7 @@ pi-fab is a Kanban board in the terminal that runs your tickets through workflow
 - **Isolated, parallel runs.** Each run works in its own worktree, so several tickets can be in progress at once without getting in each other's way.
 - **You stay in control.** You can watch any run live, steer it, answer its questions, look at the diff, and merge, discard or cancel it.
 - **From run to PR.** Finished runs are merged with `--no-ff` or delivered as GitHub PRs or GitLab MRs. The board waits for CI and fixes failures.
-- **Built for unattended operation.** Runs have time budgets, can be resumed after a restart and are versioned (`v1`, `v2`, …). Status goes to herdr.
+- **Built for unattended operation.** Runs live in a daemon per repo and keep going when you close the board or the terminal. They have time budgets, can be resumed after a restart and are versioned (`v1`, `v2`, …). Status goes to herdr.
 - **Control from pi.** The pi extension lets you check boards, answer gates and start tickets from inside a pi chat.
 
 pi-fab follows the *dark software factory* model: humans own the specs, the gates and the verification, and the factory handles the steps in between.
@@ -64,7 +64,7 @@ pi-fab ~/calc                   # open the board
 | `m` / `p` | merge / deliver as PR or MR |
 | `u` | update a finished run with its base branch |
 | `d` / `x` / `r` | discard / cancel / resume a run |
-| `q` | quit |
+| `q` / `Q` | close the board, the runs keep going / stop the daemon and its runs |
 
 All keys are in [The board](https://github.com/mkrech/pi-fab/blob/main/docs/board.md).
 

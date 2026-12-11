@@ -8,8 +8,11 @@ import { type Backlog, TICKET_WORKFLOW, type Ticket, ticketStartBlocker } from "
 import type { RunManager } from "../board/manager.ts";
 import { DEFAULT_FEATURE, createTicket, ticketFeatures } from "../board/new-ticket.ts";
 import type { QuestionAnswer } from "../engine/types.ts";
+import { VERSION } from "../version.ts";
 import {
   type AnswerParams,
+  BOARD_CALLS,
+  type BoardEvent,
   type BoardInfo,
   type CreateTicketParams,
   type CreateTicketResult,
@@ -28,6 +31,8 @@ const PUSH_INTERVAL_MS = 250;
 
 export interface ControlServer {
   readonly path: string;
+  /** Connected TUIs (subscribe_board), for the daemon's idle timeout */
+  readonly boardClients: number;
   close(): Promise<void>;
 }
 
@@ -37,6 +42,11 @@ export interface ControlServerOptions {
   path?: string;
   /** The board's backlog; without it backlog returns no tickets and start_ticket is refused */
   backlog?: Backlog;
+  /**
+   * Served by the daemon (pi-fab serve): also serve the board to TUIs (subscribe_board,
+   * watch_log, call) and accept shutdown, which calls this
+   */
+  daemon?: { onShutdown: () => void };
 }
 
 /** A ticket by id ("calc/03"), path, or number when only one feature has it ("03", "3") */
@@ -105,7 +115,7 @@ export async function startTicket(manager: RunManager, backlog: Backlog, query: 
 }
 
 /** Is something listening on the socket? (false for a file left over from a crash) */
-function socketAlive(path: string): Promise<boolean> {
+export function socketAlive(path: string): Promise<boolean> {
   return new Promise((resolve) => {
     const probe = createConnection(path);
     probe.once("connect", () => {
@@ -160,6 +170,8 @@ export async function startControlServer(manager: RunManager, options: ControlSe
     pid: process.pid,
     startedAt: Date.now(),
     demo: options.demo ?? false,
+    version: VERSION,
+    daemon: options.daemon !== undefined,
   };
   const runs = (): RunSummary[] => manager.list().filter((s) => !s.merged).map(summarizeRun);
 
@@ -173,9 +185,63 @@ export async function startControlServer(manager: RunManager, options: ControlSe
   let lastPushed = "";
   let pushTimer: NodeJS.Timeout | undefined;
   let lastPushAt = 0;
+  // ---- for TUIs of the daemon: run states (changed ones only) and the logs they watch
+  const boardSubscribers = new Set<Socket>();
+  const lastBoard = new Map<string, string>();
+  let lastBoardMeta = "";
+  const logWatches = new Map<Socket, Map<string, { next: number; lastLength: number }>>();
+  const steerable = () => manager.list().filter((s) => s.status === "running" && manager.canSteer(s.id)).map((s) => s.id);
+  const fullBoard = (): BoardEvent => {
+    const states = manager.list();
+    for (const s of states) lastBoard.set(s.id, JSON.stringify(s));
+    return { event: "board", ids: states.map((s) => s.id), changed: states, models: manager.models, steerable: steerable() };
+  };
+  const pushBoard = () => {
+    if (boardSubscribers.size === 0) return;
+    const states = manager.list();
+    const ids = states.map((s) => s.id);
+    const changed: string[] = [];
+    for (const s of states) {
+      const json = JSON.stringify(s);
+      if (lastBoard.get(s.id) === json) continue;
+      lastBoard.set(s.id, json);
+      changed.push(json);
+    }
+    for (const id of [...lastBoard.keys()]) if (!ids.includes(id)) lastBoard.delete(id);
+    const meta = JSON.stringify({ ids, models: manager.models, steerable: steerable() });
+    if (changed.length === 0 && meta === lastBoardMeta) return;
+    lastBoardMeta = meta;
+    // the states are JSON already: splice them in instead of stringifying them again
+    const line = `${meta.slice(0, -1)},"event":"board","changed":[${changed.join(",")}]}\n`;
+    for (const s of boardSubscribers) if (!s.destroyed) s.write(line);
+  };
+  /** Log entries of a run from the client's next one on; the last one sent again if it grew */
+  const logUpdate = (runId: string, watch: { next: number; lastLength: number }, all = false): { event: "log"; run: string; start: number; entries: unknown[] } | undefined => {
+    const run = manager.get(runId);
+    if (!run) return undefined;
+    const base = run.logDropped ?? 0;
+    const total = base + run.log.length;
+    const lastLength = run.log.at(-1)?.text.length ?? 0;
+    if (!all && total === watch.next && lastLength === watch.lastLength) return undefined;
+    const start = all || watch.next === 0 ? base : Math.max(base, watch.next - 1);
+    watch.next = total;
+    watch.lastLength = lastLength;
+    return { event: "log", run: runId, start, entries: run.log.slice(start - base) };
+  };
+  const pushLogs = () => {
+    for (const [socket, watches] of logWatches) {
+      for (const [runId, watch] of watches) {
+        const update = logUpdate(runId, watch);
+        if (update) send(socket, update);
+      }
+    }
+  };
+
   const push = () => {
     pushTimer = undefined;
     lastPushAt = Date.now();
+    pushBoard();
+    pushLogs();
     if (subscribers.size === 0) return;
     const event = JSON.stringify({ event: "runs", runs: runs() });
     if (event === lastPushed) return;
@@ -239,11 +305,56 @@ export async function startControlServer(manager: RunManager, options: ControlSe
           if (!manager.answer(params.run, answer)) throw new Error(`Run ${params.run} no longer waits for an answer`);
           return send(socket, { id, result: { ok: true } });
         }
+        case "subscribe_board":
+        case "watch_log":
+        case "unwatch_log":
+        case "call":
+        case "shutdown":
+          if (!options.daemon) throw new Error(`${msg.method} is only served by pi-fab serve`);
+          return handleDaemon(socket, id, msg.method, msg.params);
         default:
           throw new Error(`Unknown method: ${String(msg.method)}`);
       }
     } catch (err) {
       send(socket, { id, error: { message: (err as Error).message } });
+    }
+  };
+
+  const handleDaemon = (socket: Socket, id: number, method: string, params: unknown) => {
+    const p = (params ?? {}) as { run?: unknown; name?: unknown; args?: unknown };
+    switch (method) {
+      case "subscribe_board":
+        boardSubscribers.add(socket);
+        send(socket, { id, result: true });
+        return send(socket, fullBoard());
+      case "watch_log": {
+        if (typeof p.run !== "string") throw new Error("watch_log needs params.run");
+        let watches = logWatches.get(socket);
+        if (!watches) logWatches.set(socket, (watches = new Map()));
+        const watch = { next: 0, lastLength: 0 };
+        watches.set(p.run, watch);
+        send(socket, { id, result: true });
+        return send(socket, logUpdate(p.run, watch, true) ?? { event: "log", run: p.run, start: 0, entries: [] });
+      }
+      case "unwatch_log":
+        if (typeof p.run === "string") logWatches.get(socket)?.delete(p.run);
+        return send(socket, { id, result: true });
+      case "call": {
+        const name = p.name as (typeof BOARD_CALLS)[number];
+        if (!BOARD_CALLS.includes(name)) throw new Error(`Unknown board call: ${String(p.name)}`);
+        const args = Array.isArray(p.args) ? (p.args as unknown[]) : [];
+        const fn = manager[name] as (...a: unknown[]) => unknown;
+        void Promise.resolve()
+          .then(() => fn.apply(manager, args))
+          .then(
+            (result) => send(socket, { id, result: result ?? null }),
+            (err: Error) => send(socket, { id, error: { message: err.message } }),
+          );
+        return;
+      }
+      case "shutdown":
+        send(socket, { id, result: true });
+        return options.daemon!.onShutdown();
     }
   };
 
@@ -259,6 +370,8 @@ export async function startControlServer(manager: RunManager, options: ControlSe
     );
     socket.on("close", () => {
       subscribers.delete(socket);
+      boardSubscribers.delete(socket);
+      logWatches.delete(socket);
       connections.delete(socket);
     });
     socket.on("error", () => socket.destroy());
@@ -283,6 +396,9 @@ export async function startControlServer(manager: RunManager, options: ControlSe
   let closed = false;
   return {
     path,
+    get boardClients() {
+      return boardSubscribers.size;
+    },
     async close() {
       if (closed) return;
       closed = true;

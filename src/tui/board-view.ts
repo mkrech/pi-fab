@@ -29,6 +29,8 @@ export interface BoardModel {
   repoLabel: string;
   now: number;
   demo: boolean;
+  /** The runs live in the repo's daemon: q only disconnects, Q stops the daemon */
+  daemon?: boolean;
   /** Result of the model check when the board started (see RunManager.checkAllModels) */
   models?: ModelCheckState;
 }
@@ -240,9 +242,10 @@ export function renderBoard(model: BoardModel, width: number, height: number): s
 
   const scrollHint = shown.length < BOARD_COLUMNS.length ? c.darkGray(` [${startCol + 1}-${endCol}/${BOARD_COLUMNS.length}]`) : "";
   const inBacklog = BOARD_COLUMNS[model.selectedColumn]?.id === "backlog";
+  const quit = model.daemon ? "q detach  Q stop" : "q quit";
   const keys = inBacklog
-    ? ` ←→ column  ↑↓ ticket  ⏎ show ticket  s start run  n new ticket  N new run  t ${model.allDone ? "recent" : "all"} done  / search  q quit`
-    : " ←→ column  ↑↓ card  ⏎ details  n new ticket  N new run  w watch  s steer  a answer  m merge  u update  p PR  r resume  f finish  b budget  d discard  x abort  c check models  / search  q quit";
+    ? ` ←→ column  ↑↓ ticket  ⏎ show ticket  s start run  n new ticket  N new run  t ${model.allDone ? "recent" : "all"} done  / search  ${quit}`
+    : ` ←→ column  ↑↓ card  ⏎ details  n new ticket  N new run  w watch  s steer  a answer  m merge  u update  p PR  r resume  f finish  b budget  d discard  x abort  c check models  / search  ${quit}`;
   out.push(fit("", width));
   out.push(fit(c.gray(keys) + scrollHint, width));
   while (out.length < height) out.splice(out.length - 2, 0, " ".repeat(width));

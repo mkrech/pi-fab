@@ -6,6 +6,10 @@
 //   response  {"id": 1, "result": ...}  or  {"id": 1, "error": {"message": "..."}}
 //   event     {"event": "runs", "runs": [...]}   (after "subscribe", on every change)
 //
+// The daemon (pi-fab serve) also serves the board itself to its TUI (RemoteBoard): the full run
+// states after "subscribe_board" ("board" events), a run's live log after "watch_log" ("log"
+// events), and the Board methods in BOARD_CALLS through "call".
+//
 // Sockets live in one directory for all boards (default ~/.pi-fab/boards, PI_FAB_SOCKET_DIR),
 // one per repo, so a client finds every running board by listing it. Directory 0700, socket 0600.
 
@@ -15,9 +19,10 @@ import { basename, join } from "node:path";
 import { DONE_STATUSES, runForTicket, type Ticket } from "../board/backlog.ts";
 import { columnFor, type Column } from "../board/columns.ts";
 import { prUrlOf } from "../engine/state.ts";
-import type { PendingQuestion, RunState } from "../engine/types.ts";
+import type { LogEntry, PendingQuestion, RunState } from "../engine/types.ts";
+import type { ModelCheckState } from "../board/manager.ts";
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** Longest stage output sent along with a question; the board keeps the full text */
 const MAX_DETAILS = 4000;
@@ -40,6 +45,10 @@ export interface BoardInfo {
   pid: number;
   startedAt: number;
   demo: boolean;
+  /** pi-fab version of the serving process (since protocol 2) */
+  version?: string;
+  /** Served by a daemon (pi-fab serve) that a TUI connects to, not by a TUI (since protocol 2) */
+  daemon?: boolean;
 }
 
 /**
@@ -239,6 +248,54 @@ export type Request =
   | { id: number; method: "backlog"; params?: { ticket?: string } }
   | { id: number; method: "start_ticket"; params: StartTicketParams }
   | { id: number; method: "create_ticket"; params: CreateTicketParams };
+
+/** Board methods a TUI may call on the daemon ("call", params {name, args}) */
+export const BOARD_CALLS = [
+  "checkAllModels",
+  "createRun",
+  "answer",
+  "steer",
+  "cancel",
+  "requestStop",
+  "setBudget",
+  "resumable",
+  "resumeBlocker",
+  "resume",
+  "updateBlocker",
+  "update",
+  "deliverBlocker",
+  "deliver",
+  "mergeBlocker",
+  "needsUpdate",
+  "merge",
+  "discard",
+  "diff",
+] as const;
+export type BoardCall = (typeof BOARD_CALLS)[number];
+
+/**
+ * The board for a TUI: run states that changed since the last event (all of them in the first
+ * one after subscribe_board), the ids of all runs in order (runs not listed are gone), the model
+ * check and the runs whose agent can be steered right now.
+ */
+export interface BoardEvent {
+  event: "board";
+  ids: string[];
+  changed: RunState[];
+  models: ModelCheckState;
+  steerable: string[];
+}
+
+/**
+ * New log of a watched run: entries from index start on (counted since the run's first entry,
+ * dropped ones included) replace what the client has from there; the last one may have grown.
+ */
+export interface LogEvent {
+  event: "log";
+  run: string;
+  start: number;
+  entries: LogEntry[];
+}
 
 export type Response = { id: number; result: unknown } | { id: number; error: { message: string } };
 

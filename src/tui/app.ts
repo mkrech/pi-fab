@@ -5,7 +5,9 @@ import { Input, type Component, type Focusable, type Terminal, type TUI, matches
 import { homedir } from "node:os";
 import { Backlog, TICKET_WORKFLOW, type Ticket, deliveredTicket, runForTicket, ticketStartBlocker } from "../board/backlog.ts";
 import { BOARD_COLUMNS } from "../board/columns.ts";
-import type { RunManager } from "../board/manager.ts";
+import type { Board, MaybePromise } from "../board/board.ts";
+import { nextBudget } from "../board/manager.ts";
+import type { RunState } from "../engine/types.ts";
 import { DEFAULT_FEATURE, createTicket, parseBlockers, splitList, ticketFeatures } from "../board/new-ticket.ts";
 import { loadWorkflowFile } from "../workflow/load.ts";
 import { type BoardModel, groupCards, renderBoard } from "./board-view.ts";
@@ -26,22 +28,26 @@ type View =
   | { kind: "ticket"; ticketId: string; scroll: number };
 
 export interface AppOptions {
-  manager: RunManager;
+  manager: Board;
   tui: TUI;
   terminal: Terminal;
   demo: boolean;
+  /** q: quit; with onStop (the runs live in the daemon) q only disconnects */
   onQuit: () => void;
+  /** Q: stop the daemon, which interrupts and saves its active runs; only for a daemon's board */
+  onStop?: () => void;
   /** Tickets for the backlog column; default: the ticket files under .scratch in the manager's repo */
   backlog?: Backlog;
 }
 
 export class BoardApp implements Component, Focusable {
   focused = false;
-  private readonly manager: RunManager;
+  private readonly manager: Board;
   private readonly tui: TUI;
   private readonly terminal: Terminal;
   private readonly demo: boolean;
   private readonly onQuit: () => void;
+  private readonly onStop: (() => void) | undefined;
   private readonly backlog: Backlog;
   /** t: every done ticket in the backlog, not only the recent ones */
   private allDone = false;
@@ -64,6 +70,7 @@ export class BoardApp implements Component, Focusable {
     this.terminal = options.terminal;
     this.demo = options.demo;
     this.onQuit = options.onQuit;
+    this.onStop = options.onStop;
     this.backlog = options.backlog ?? new Backlog(this.manager.repo, { noGit: this.demo });
     this.steerInput.focused = true;
     // ?.: headless terminals (snapshot script, tests) have neither
@@ -241,7 +248,13 @@ export class BoardApp implements Component, Focusable {
       question,
       (answer) => {
         this.dialog = undefined;
-        if (!this.manager.answer(run.id, answer)) this.notify("The question is no longer open", "error");
+        void Promise.resolve(this.manager.answer(run.id, answer)).then(
+          (ok) => {
+            if (!ok) this.notify("The question is no longer open", "error");
+            this.tui.requestRender();
+          },
+          (err: Error) => this.notify(err.message, "error"),
+        );
         this.tui.requestRender();
       },
       () => {
@@ -274,21 +287,20 @@ export class BoardApp implements Component, Focusable {
   private confirmMerge(runId: string | undefined): void {
     const run = runId ? this.manager.get(runId)?.state : undefined;
     if (!run) return;
-    const blocker = this.manager.mergeBlocker(run.id);
-    if (blocker) {
-      this.notify(blocker, "error");
-      return;
-    }
+    this.unlessBlocked(this.manager.mergeBlocker(run.id), () => this.checkBaseThenMerge(run.id));
+  }
+
+  private checkBaseThenMerge(runId: string): void {
     // the base moved since the run started: bring it up to date first, its checks and review
     // did not see what landed meanwhile (with conflicts, m could not merge it at all)
-    void this.manager.needsUpdate(run.id).then(
+    void this.manager.needsUpdate(runId).then(
       (stale) => {
-        if (stale) this.offerUpdate(run.id, stale, true);
-        else this.askMerge(run.id);
+        if (stale) this.offerUpdate(runId, stale, true);
+        else this.askMerge(runId);
         this.tui.requestRender();
       },
       () => {
-        this.askMerge(run.id);
+        this.askMerge(runId);
         this.tui.requestRender();
       },
     );
@@ -298,11 +310,12 @@ export class BoardApp implements Component, Focusable {
   private offerUpdate(runId: string | undefined, stale?: { behind: number; conflicts: string[] }, fromMerge = false): void {
     const run = runId ? this.manager.get(runId)?.state : undefined;
     if (!run) return;
-    const blocker = this.manager.updateBlocker(run.id);
-    if (blocker) {
-      this.notify(blocker, "error");
-      return;
-    }
+    this.unlessBlocked(this.manager.updateBlocker(run.id), () => this.askUpdate(run.id, stale, fromMerge));
+  }
+
+  private askUpdate(runId: string, stale: { behind: number; conflicts: string[] } | undefined, fromMerge: boolean): void {
+    const run = this.manager.get(runId)?.state;
+    if (!run) return;
     const status = stale ?? run.baseStatus;
     const behind = status ? `${run.baseBranch} has ${status.behind} new commit(s) since this run started. ` : "";
     const conflicts = status?.conflicts.length ? `They conflict with it in: ${status.conflicts.join(", ")}; an agent resolves that. ` : "";
@@ -345,11 +358,12 @@ export class BoardApp implements Component, Focusable {
   private confirmDeliver(runId: string | undefined): void {
     const run = runId ? this.manager.get(runId)?.state : undefined;
     if (!run) return;
-    const blocker = this.manager.deliverBlocker(run.id);
-    if (blocker) {
-      this.notify(blocker, "error");
-      return;
-    }
+    this.unlessBlocked(this.manager.deliverBlocker(run.id), () => this.askDeliver(run.id));
+  }
+
+  private askDeliver(runId: string): void {
+    const run = this.manager.get(runId)?.state;
+    if (!run) return;
     this.dialog = new ConfirmDialog(
       "Pull request",
       `Push ${run.branch} to origin and open a pull/merge request against ${run.baseBranch}? ` +
@@ -425,12 +439,9 @@ export class BoardApp implements Component, Focusable {
     if (!runId) return;
     const run = this.manager.get(runId)?.state;
     if (!run) return;
-    const blocker = this.manager.resumeBlocker(runId);
-    if (blocker) {
-      this.notify(blocker, "error");
-      return;
-    }
-    void this.attempt(async () => this.manager.resume(runId), `Run ${runId} resumed at ${run.currentNode}`);
+    this.unlessBlocked(this.manager.resumeBlocker(runId), () => {
+      void this.attempt(async () => this.manager.resume(runId), `Run ${runId} resumed at ${run.currentNode}`);
+    });
   }
 
   /** Soft stop: finish the current version first */
@@ -441,11 +452,14 @@ export class BoardApp implements Component, Focusable {
       this.notify("Stop already requested");
       return;
     }
-    if (!this.manager.requestStop(run.id)) {
-      this.notify("The run is not running", "error");
-      return;
-    }
-    this.notify(`Run ${run.id}: stop requested after the current version (cancel immediately: x)`);
+    void Promise.resolve(this.manager.requestStop(run.id)).then(
+      (ok) => {
+        if (ok) this.notify(`Run ${run.id}: stop requested after the current version (cancel immediately: x)`);
+        else this.notify("The run is not running", "error");
+        this.tui.requestRender();
+      },
+      (err: Error) => this.notify(err.message, "error"),
+    );
   }
 
   private editBudget(runId: string | undefined): void {
@@ -458,13 +472,21 @@ export class BoardApp implements Component, Focusable {
       run.budgetMs !== undefined ? "+15m" : "30m",
       (value) => {
         try {
-          const ms = this.manager.setBudget(run.id, value);
-          this.dialog = undefined;
-          this.notify(`Run ${run.id}: budget ${Math.round(ms / 60_000)} min`);
-          return undefined;
+          nextBudget(run.budgetMs, value);
         } catch (err) {
           return (err as Error).message;
         }
+        this.dialog = undefined;
+        void (async () => {
+          try {
+            const ms = await this.manager.setBudget(run.id, value);
+            this.notify(`Run ${run.id}: budget ${Math.round(ms / 60_000)} min`);
+          } catch (err) {
+            this.notify((err as Error).message, "error");
+          }
+          this.tui.requestRender();
+        })();
+        return undefined;
       },
       () => {
         this.dialog = undefined;
@@ -474,8 +496,14 @@ export class BoardApp implements Component, Focusable {
 
   /** On start: offer to resume interrupted runs */
   offerResume(): void {
-    const runs = this.manager.resumable();
-    if (runs.length === 0) return;
+    void Promise.resolve(this.manager.resumable()).then(
+      (runs) => this.askResume(runs),
+      () => {},
+    );
+  }
+
+  private askResume(runs: RunState[]): void {
+    if (runs.length === 0 || this.dialog) return;
     const list = runs.map((r) => `• ${r.id} ${r.title.slice(0, 50)} (at ${r.currentNode})`).join("\n");
     this.dialog = new ConfirmDialog(
       "Interrupted runs",
@@ -483,11 +511,10 @@ export class BoardApp implements Component, Focusable {
       () => {
         this.dialog = undefined;
         for (const r of runs) {
-          try {
-            this.manager.resume(r.id);
-          } catch (err) {
-            this.notify(`${r.id}: ${(err as Error).message}`, "error");
-          }
+          Promise.resolve()
+            .then(() => this.manager.resume(r.id))
+            .catch((err: Error) => this.notify(`${r.id}: ${err.message}`, "error"))
+            .finally(() => this.tui.requestRender());
         }
         this.tui.requestRender();
       },
@@ -499,7 +526,27 @@ export class BoardApp implements Component, Focusable {
     this.tui.requestRender();
   }
 
+  /** Run next unless the check names a reason not to (shown as an error) */
+  private unlessBlocked(check: MaybePromise<string | undefined>, next: () => void): void {
+    void Promise.resolve(check).then(
+      (blocker) => {
+        if (blocker) this.notify(blocker, "error");
+        else next();
+        this.tui.requestRender();
+      },
+      (err: Error) => {
+        this.notify(err.message, "error");
+        this.tui.requestRender();
+      },
+    );
+  }
+
   private confirmQuit(): void {
+    // the daemon keeps the runs going
+    if (this.onStop) {
+      this.onQuit();
+      return;
+    }
     const active = this.manager.list().filter((r) => r.status === "running" || r.status === "waiting").length;
     if (active === 0) {
       this.onQuit();
@@ -509,6 +556,27 @@ export class BoardApp implements Component, Focusable {
       "Quit",
       `${active} run(s) are still active. Quitting cancels them and saves them as interrupted. Worktrees are kept.`,
       () => this.onQuit(),
+      () => {
+        this.dialog = undefined;
+      },
+      true,
+    );
+  }
+
+  /** Q: stop the daemon; it cancels active runs and saves them as interrupted */
+  private confirmStop(stop: () => void): void {
+    const active = this.manager.list().filter((r) => r.status === "running" || r.status === "waiting").length;
+    if (active === 0) {
+      stop();
+      return;
+    }
+    this.dialog = new ConfirmDialog(
+      "Stop the daemon",
+      `${active} run(s) are still active. Stopping the daemon cancels them and saves them as interrupted; resume them with r. Worktrees are kept. (q only disconnects, and they keep running.)`,
+      () => {
+        this.dialog = undefined;
+        stop();
+      },
       () => {
         this.dialog = undefined;
       },
@@ -625,6 +693,7 @@ export class BoardApp implements Component, Focusable {
     else if (data === "/") this.filterActive = true;
     else if (matchesKey(data, "escape")) this.filter = "";
     else if (data === "q") this.confirmQuit();
+    else if (data === "Q" && this.onStop) this.confirmStop(this.onStop);
     else this.handleCommonRunKeys(data, this.selectedRunId());
   }
 
@@ -730,9 +799,20 @@ export class BoardApp implements Component, Focusable {
 
   // ---------------------------------------------------------------- Rendering
 
+  /** The run whose log the watch view keeps up to date (Board.watch), and how to stop that */
+  private watching: { runId: string; stop: () => void } | undefined;
+
+  private syncWatch(): void {
+    const runId = this.view.kind === "watch" ? this.view.runId : undefined;
+    if (this.watching?.runId === runId) return;
+    this.watching?.stop();
+    this.watching = runId ? { runId, stop: this.manager.watch(runId) } : undefined;
+  }
+
   render(width: number): string[] {
     const height = Math.max(10, this.terminal.rows);
     const now = Date.now();
+    this.syncWatch();
     this.status.update(this.manager.list());
     let lines: string[];
     switch (this.view.kind) {
@@ -751,6 +831,7 @@ export class BoardApp implements Component, Focusable {
           repoLabel: this.demo ? "simulated runs, no pi, no tokens" : this.manager.repo.replace(homedir(), "~"),
           now,
           demo: this.demo,
+          ...(this.onStop ? { daemon: true } : {}),
           models: this.manager.models,
           ...(this.selectedId ? { selectedId: this.selectedId } : {}),
         };
