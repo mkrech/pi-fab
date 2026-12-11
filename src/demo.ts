@@ -1,9 +1,12 @@
-// Demo mode: simulated pi sessions and commands, so you can try the board without tokens.
+// Demo mode: simulated pi sessions and commands, so you can try the board without tokens. The demo
+// repo has a backlog; the board starts some of its tickets the way s does, and one run without a ticket.
 
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { BACKLOG_DIR, TICKET_WORKFLOW } from "./board/backlog.ts";
 import { BUNDLED_WORKFLOWS, RunManager } from "./board/manager.ts";
+import { ticketMarkdown, titleSlug } from "./board/new-ticket.ts";
 import type { Executors, LlmSession, LlmSessionOptions, RunState } from "./engine/types.ts";
 
 const sleep = (ms: number, signal?: AbortSignal) =>
@@ -129,6 +132,12 @@ export function demoExecutors(run: RunState): Executors {
         output += `${JSON.stringify(routing)}\n`;
         return { exitCode: 0, output, timedOut: false };
       }
+      // implement-ticket's resolve node: the demo has no branch, so the ticket changes with the merge (m)
+      if (/Status resolved/.test(options.script) && run.inputs.ticket) {
+        const output = `Ticket ${run.inputs.ticket}: Status resolved (demo: written when you merge with m)\n`;
+        options.onOutput(output);
+        return { exitCode: 0, output, timedOut: false };
+      }
       commandRuns++;
       const fail = commandRuns === 1 && Math.random() < 0.6;
       const lines = [
@@ -158,23 +167,153 @@ export function demoExecutors(run: RunState): Executors {
   };
 }
 
-const SEED: { workflow: string; title: string; repo: string; delay: number }[] = [
-  { workflow: "feature.dot", title: "Add rate limiting to auth endpoints", repo: "api-server", delay: 0 },
-  { workflow: "quick.dot", title: "Add --verbose flag to run command", repo: "cli-tools", delay: 700 },
-  { workflow: "bugfix.dot", title: "Fix config parsing for nested values", repo: "cli-tools", delay: 1400 },
-  { workflow: "feature.dot", title: "Migrate to React Router v7", repo: "web-dashboard", delay: 2100 },
-  { workflow: "quick.dot", title: "Export utility type helpers", repo: "shared-types", delay: 2800 },
+interface DemoTicket {
+  feature: string;
+  title: string;
+  what: string;
+  criteria: string[];
+  status?: string;
+  blockedBy?: string[];
+  /** Done this many days ago (status resolved) */
+  doneDaysAgo?: number;
+  /** Started by the demo itself, this many ms after the board opens */
+  startAfter?: number;
+}
+
+/**
+ * The demo repo's backlog: done tickets, tickets the demo starts with implement-ticket (as s does),
+ * ready ones left for s, one blocked and one waiting. Numbers follow the order within the feature.
+ */
+const TICKETS: DemoTicket[] = [
+  {
+    feature: "rate-limiting",
+    title: "Redis client with in-memory fallback",
+    what: "A small client for counters with expiry; tests use the in-memory version.",
+    criteria: ["incr with expiry", "in-memory fallback when REDIS_URL is unset"],
+    doneDaysAgo: 3,
+  },
+  {
+    feature: "rate-limiting",
+    title: "Limits per IP and per user in the config",
+    what: "Read the limits from the configuration, with defaults.",
+    criteria: ["limits.perIp and limits.perUser", "defaults documented"],
+    doneDaysAgo: 2,
+  },
+  {
+    feature: "rate-limiting",
+    title: "Rate limit middleware for the auth endpoints",
+    what: "Count requests per IP and per user and answer 429 over the limit.",
+    criteria: ["429 over the limit", "tests for exactly reaching the limit"],
+    startAfter: 0,
+  },
+  {
+    feature: "rate-limiting",
+    title: "Retry-After header on 429 responses",
+    what: "Tell clients when they may try again.",
+    criteria: ["Retry-After in seconds", "test for the header"],
+    blockedBy: ["03"],
+  },
+  {
+    feature: "rate-limiting",
+    title: "Document the limits in the API reference",
+    what: "A section on the limits and the 429 response.",
+    criteria: ["section in docs/api.md"],
+  },
+  {
+    feature: "cli",
+    title: "Read the config from XDG_CONFIG_HOME",
+    what: "Look for the config in $XDG_CONFIG_HOME/cli-tools before the home directory.",
+    criteria: ["XDG path first", "home directory as fallback"],
+    doneDaysAgo: 1,
+  },
+  {
+    feature: "cli",
+    title: "Add --verbose flag to the run command",
+    what: "Print each step of the run command with --verbose.",
+    criteria: ["--verbose and -v", "test for the output"],
+    startAfter: 700,
+  },
+  {
+    feature: "cli",
+    title: "Fix config parsing for nested values",
+    what: "Nested values in the config are lost when it is merged with the defaults.",
+    criteria: ["nested values survive the merge", "regression test"],
+    startAfter: 1400,
+  },
+  {
+    feature: "cli",
+    title: "Export utility type helpers",
+    what: "Export the type helpers from the package's entry point.",
+    criteria: ["exported from index.ts"],
+  },
+  {
+    feature: "cli",
+    title: "Shell completion for zsh and bash",
+    what: "Generate completion scripts from the command definitions.",
+    criteria: ["cli completion zsh", "cli completion bash"],
+    status: "needs-triage",
+  },
 ];
 
-export function createDemoManager(): RunManager {
-  const repo = mkdtempSync(join(tmpdir(), "pi-fab-demo-"));
-  const manager = new RunManager({ repo, noGit: true, executors: demoExecutors });
-  for (const seed of SEED) {
-    setTimeout(() => {
-      void manager.createRun(join(BUNDLED_WORKFLOWS, seed.workflow), seed.title, { task: seed.title }).then((state) => {
-        state.repoName = seed.repo;
-      });
-    }, seed.delay);
+/** A run without a ticket, so the board also shows a gate (Pending) */
+const FREE_RUN = { workflow: "feature.dot", title: "Migrate to React Router v7", delay: 2100 };
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Write the demo tickets into the repo; returns the paths (relative) of those to start, with their delay */
+export function seedDemoBacklog(repo: string, now = Date.now()): { path: string; title: string; startAfter: number }[] {
+  const numbers = new Map<string, number>();
+  const starts: { path: string; title: string; startAfter: number }[] = [];
+  for (const t of TICKETS) {
+    const n = (numbers.get(t.feature) ?? 0) + 1;
+    numbers.set(t.feature, n);
+    const number = String(n).padStart(2, "0");
+    const dir = join(repo, BACKLOG_DIR, t.feature, "issues");
+    mkdirSync(dir, { recursive: true });
+    const path = join(BACKLOG_DIR, t.feature, "issues", `${number}-${titleSlug(t.title)}.md`);
+    let text = ticketMarkdown(number, { feature: t.feature, title: t.title, what: t.what, criteria: t.criteria, ...(t.blockedBy ? { blockedBy: t.blockedBy } : {}) });
+    const status = t.doneDaysAgo !== undefined ? "resolved" : t.status;
+    if (status) text = text.replace("**Status:** ready-for-agent", `**Status:** ${status}`);
+    if (t.doneDaysAgo !== undefined) text = text.replaceAll("- [ ]", "- [x]");
+    writeFileSync(join(repo, path), text);
+    if (t.doneDaysAgo !== undefined) {
+      const at = new Date(now - t.doneDaysAgo * DAY);
+      utimesSync(join(repo, path), at, at);
+    }
+    if (t.startAfter !== undefined) starts.push({ path, title: `${number}: ${t.title}`, startAfter: t.startAfter });
   }
+  return starts;
+}
+
+/** Set a ticket's Status to resolved, as scripts/ticket/resolve.sh does in a real run */
+export function resolveDemoTicket(file: string): void {
+  if (!existsSync(file)) return;
+  const text = readFileSync(file, "utf8");
+  writeFileSync(file, text.replace(/^(\*\*Status:\*\*)[^\n]*/m, "$1 resolved").replaceAll("- [ ]", "- [x]"));
+}
+
+/**
+ * The demo has no git: a merge of an implement-ticket run sets its ticket to resolved here, which
+ * a real run does on its branch (resolve node) and the merge brings into the base branch.
+ */
+class DemoManager extends RunManager {
+  override async merge(id: string): Promise<void> {
+    const state = this.list().find((r) => r.id === id);
+    await super.merge(id);
+    if (state?.workflowName === TICKET_WORKFLOW && state.inputs.ticket) resolveDemoTicket(join(this.repo, state.inputs.ticket));
+  }
+}
+
+export function createDemoManager(): RunManager {
+  // named like a repo, since run cards and the board show the repo's name
+  const repo = join(mkdtempSync(join(tmpdir(), "pi-fab-demo-")), "api-server");
+  mkdirSync(repo);
+  const starts = seedDemoBacklog(repo);
+  const manager = new DemoManager({ repo, noGit: true, executors: demoExecutors });
+  const ticketWorkflow = join(BUNDLED_WORKFLOWS, "implement-ticket.dot");
+  for (const s of starts) {
+    setTimeout(() => void manager.createRun(ticketWorkflow, s.title, { task: s.title, ticket: s.path }), s.startAfter);
+  }
+  setTimeout(() => void manager.createRun(join(BUNDLED_WORKFLOWS, FREE_RUN.workflow), FREE_RUN.title, { task: FREE_RUN.title }), FREE_RUN.delay);
   return manager;
 }

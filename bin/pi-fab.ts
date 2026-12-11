@@ -18,7 +18,7 @@ const HELP = `pi-fab – a Kanban board that runs your workflows with pi
 
 Usage:
   pi-fab [repo]            open the board for a git repo (default: current directory)
-  pi-fab --demo            board with simulated runs (no pi, no tokens)
+  pi-fab --demo            board with a backlog and simulated runs (no pi, no tokens)
   pi-fab check <file…>     validate workflow files
   pi-fab init [dir]        set up a repo step by step: create it if needed (git init, first
                            commit), copy the example workflows to .board/workflows/, create
