@@ -103,7 +103,10 @@ export interface RunState {
   createdAt: number;
   updatedAt: number;
   finishedAt?: number;
+  /** Off the board: merged with m, discarded with d, or done after its request was merged */
   merged?: boolean;
+  /** How the run left the board (older run files only have merged) */
+  closed?: "merged" | "discarded" | "delivered";
   /** Thread sessions (thread_id + fidelity=full), so a run can continue after a restart */
   threads?: Record<string, ThreadInfo>;
   /** Number of resumes after interruption or cancellation */

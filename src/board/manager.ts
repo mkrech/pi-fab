@@ -758,7 +758,7 @@ export class RunManager {
     const s = this.runs.get(id)?.state;
     if (!s) return "Run not found";
     const pr = prUrlOf(s);
-    if (pr) return `This run was delivered as a pull/merge request (${pr}); merge it there, then remove the run with d`;
+    if (pr) return `This run was delivered as a pull/merge request (${pr}); merge it there, then finish the run with d`;
     if (s.status === "succeeded") return undefined;
     // a failed update leaves the run as it was before it: still mergeable after a look, or u again
     if (s.status === "failed" && inUpdate(s)) return undefined;
@@ -791,6 +791,7 @@ export class RunManager {
       await gitOps.removeWorktree(this.repo, s.worktree, s.branch, true);
     }
     s.merged = true;
+    s.closed = "merged";
     this.persistNow(s);
     this.runs.delete(id);
     this.notify();
@@ -798,8 +799,12 @@ export class RunManager {
     void this.refreshBaseStatus();
   }
 
-  /** Discard a run: delete worktree and branch (finished runs only) */
-  async discard(id: string): Promise<void> {
+  /**
+   * Discard a run: delete worktree and branch (finished runs only). `delivered`: the same clean-up
+   * for a run whose pull/merge request was merged (its ticket is done in the base branch); the
+   * request and the pushed branch on the forge are not touched.
+   */
+  async discard(id: string, as: "discarded" | "delivered" = "discarded"): Promise<void> {
     const run = this.runs.get(id);
     if (!run) return;
     const s = run.state;
@@ -809,6 +814,7 @@ export class RunManager {
       await gitOps.deleteTags(this.repo, `run/${s.id}/`).catch(() => []);
     }
     s.merged = true; // no longer shown
+    s.closed = as;
     this.persistNow(s);
     this.runs.delete(id);
     this.notify();

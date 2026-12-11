@@ -3,7 +3,7 @@
 
 import { Input, type Component, type Focusable, type Terminal, type TUI, matchesKey } from "@earendil-works/pi-tui";
 import { homedir } from "node:os";
-import { Backlog, TICKET_WORKFLOW, type Ticket, runForTicket, ticketStartBlocker } from "../board/backlog.ts";
+import { Backlog, TICKET_WORKFLOW, type Ticket, deliveredTicket, runForTicket, ticketStartBlocker } from "../board/backlog.ts";
 import { BOARD_COLUMNS } from "../board/columns.ts";
 import type { RunManager } from "../board/manager.ts";
 import { DEFAULT_FEATURE, createTicket, parseBlockers, splitList, ticketFeatures } from "../board/new-ticket.ts";
@@ -43,6 +43,8 @@ export class BoardApp implements Component, Focusable {
   private readonly demo: boolean;
   private readonly onQuit: () => void;
   private readonly backlog: Backlog;
+  /** t: every done ticket in the backlog, not only the recent ones */
+  private allDone = false;
   private view: View = { kind: "board" };
   private dialog: Dialog | undefined;
   private selectedId: string | undefined;
@@ -91,7 +93,7 @@ export class BoardApp implements Component, Focusable {
   // ---------------------------------------------------------------- Selection on the board
 
   private grouped() {
-    return groupCards(this.manager.list(), this.backlog.open(), this.filter);
+    return groupCards(this.manager.list(), this.backlog.board({ allDone: this.allDone }), this.filter);
   }
 
   /** The selected ticket, if the selection is in the backlog */
@@ -370,6 +372,23 @@ export class BoardApp implements Component, Focusable {
       this.notify("Cancel active runs with x first", "error");
       return;
     }
+    // delivered and merged on the forge: d finishes the run instead of discarding it
+    const delivered = deliveredTicket(run, this.backlog.all());
+    if (delivered) {
+      this.dialog = new ConfirmDialog(
+        "Done",
+        `Run ${run.id} is delivered: ticket ${delivered.number} is ${delivered.status} in ${run.baseBranch}. Remove worktree ${run.worktree} and the local branch ${run.branch}? The pull/merge request and the pushed branch stay as they are.`,
+        () => {
+          this.dialog = undefined;
+          if (this.view.kind !== "board") this.view = { kind: "board" };
+          void this.attempt(() => this.manager.discard(run.id, "delivered"), `Run ${run.id} done`);
+        },
+        () => {
+          this.dialog = undefined;
+        },
+      );
+      return;
+    }
     this.dialog = new ConfirmDialog(
       "Discard",
       `Discard run ${run.id}? Worktree ${run.worktree} and branch ${run.branch} will be deleted. This cannot be undone.`,
@@ -598,6 +617,10 @@ export class BoardApp implements Component, Focusable {
     } else if (data === "s" && this.selectedTicket()) this.startTicket(this.selectedTicket());
     else if (data === "n") this.openNewTicket();
     else if (data === "N") this.openNewRun();
+    else if (data === "t") {
+      this.allDone = !this.allDone;
+      this.syncSelection();
+    }
     else if (data === "c") void this.recheckModels();
     else if (data === "/") this.filterActive = true;
     else if (matchesKey(data, "escape")) this.filter = "";
@@ -719,7 +742,9 @@ export class BoardApp implements Component, Focusable {
         this.syncSelection();
         const model: BoardModel = {
           runs: this.manager.list(),
-          tickets: this.backlog.open(),
+          tickets: this.backlog.board({ allDone: this.allDone }),
+          allTickets: this.backlog.all(),
+          allDone: this.allDone,
           selectedColumn: this.selectedColumn,
           filter: this.filter,
           filterActive: this.filterActive,

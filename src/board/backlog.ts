@@ -8,6 +8,7 @@
 // marked: runs work in worktrees and see only committed files.
 
 import { execFile } from "node:child_process";
+import { prUrlOf } from "../engine/state.ts";
 import type { RunState } from "../engine/types.ts";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -18,6 +19,8 @@ export const TICKET_WORKFLOW = "ImplementTicket";
 /** Larger files are not tickets (or not ones the board should parse every few seconds) */
 const MAX_TICKET_BYTES = 256 * 1024;
 const REFRESH_MS = 2000;
+/** Done tickets the backlog shows below the open ones, newest first; t on the board shows all */
+export const DONE_SHOWN = 5;
 
 /** Status strings of the skills' triage roles and of /wayfinder */
 export const DONE_STATUSES: ReadonlySet<string> = new Set(["resolved", "done", "closed", "wontfix"]);
@@ -53,6 +56,12 @@ export interface Ticket {
   uncommitted: boolean;
   /** Problems while reading it, e.g. an unknown blocker */
   warnings: string[];
+  /** Done tickets: when the file was last committed (ms), else changed on disk; orders the done ones */
+  doneAt?: number;
+}
+
+export function isDone(ticket: { status: string }): boolean {
+  return DONE_STATUSES.has(ticket.status);
 }
 
 /** What one file says, before blockers are resolved against the other tickets */
@@ -161,8 +170,22 @@ export function runForTicket(ticket: Ticket, runs: readonly RunState[]): RunStat
   return runs.filter((r) => !r.merged && r.inputs.ticket === ticket.path).sort((a, b) => b.createdAt - a.createdAt)[0];
 }
 
+/**
+ * A run that was delivered as a pull/merge request and whose ticket is done in the main checkout:
+ * the request reached the base branch (the ticket's Status changed on the run's branch and came
+ * with the merge), on whatever forge. Returns that ticket. Judged from the files only, so it works
+ * without gh or glab once the main checkout is pulled; a squash merge counts too.
+ */
+export function deliveredTicket(run: RunState, tickets: readonly Ticket[]): Ticket | undefined {
+  if (run.merged || !prUrlOf(run) || !run.inputs.ticket) return undefined;
+  if (run.status === "running" || run.status === "waiting") return undefined;
+  const ticket = tickets.find((t) => t.path === run.inputs.ticket);
+  return ticket && isDone(ticket) && !ticket.uncommitted ? ticket : undefined;
+}
+
 /** Why s cannot start a run for this ticket (undefined: it can) */
 export function ticketStartBlocker(ticket: Ticket, runs: readonly RunState[]): string | undefined {
+  if (isDone(ticket)) return `Ticket ${ticket.number} is ${ticket.status}: nothing to start`;
   const run = runForTicket(ticket, runs);
   if (run) return `Ticket ${ticket.number} already has run ${run.id} (${run.status}); discard it with d to start again`;
   if (ticket.uncommitted) return `Ticket ${ticket.number} is not committed: runs see only committed files. Commit ${ticket.path} first`;
@@ -175,8 +198,19 @@ export function ticketStartBlocker(ticket: Ticket, runs: readonly RunState[]): s
 export function openTickets(tickets: readonly Ticket[]): Ticket[] {
   const rank: Record<TicketState, number> = { ready: 0, waiting: 1, blocked: 2 };
   return tickets
-    .filter((t) => !DONE_STATUSES.has(t.status))
+    .filter((t) => !isDone(t))
     .sort((a, b) => rank[a.state] - rank[b.state] || a.feature.localeCompare(b.feature) || a.number.localeCompare(b.number));
+}
+
+/** Done tickets, most recently done first */
+export function doneTickets(tickets: readonly Ticket[]): Ticket[] {
+  return tickets.filter(isDone).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0) || b.id.localeCompare(a.id));
+}
+
+/** The backlog column: the open tickets, then the last DONE_SHOWN done ones (all with `allDone`) */
+export function backlogTickets(tickets: readonly Ticket[], options: { allDone?: boolean } = {}): Ticket[] {
+  const done = doneTickets(tickets);
+  return [...openTickets(tickets), ...(options.allDone ? done : done.slice(0, DONE_SHOWN))];
 }
 
 /** Ticket files under <repo>/.scratch/<feature>/issues/ (NN-slug.md) */
@@ -222,8 +256,58 @@ function uncommittedPaths(repo: string): Promise<Set<string>> {
   });
 }
 
+/**
+ * When each file under .scratch was last committed (ms), from one git log over the folder. Done
+ * tickets are ordered by it: their Status changed in the last commit that touched them, as a rule.
+ */
+function lastCommitTimes(repo: string): Promise<Map<string, number>> {
+  return new Promise((resolve) => {
+    const args = ["log", "--format=%x01%ct", "--name-only", "--no-renames", "--", BACKLOG_DIR];
+    execFile("git", args, { cwd: repo, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
+      const times = new Map<string, number>();
+      if (err) return resolve(times);
+      let at = 0;
+      for (const line of stdout.split("\n")) {
+        if (line.startsWith("\x01")) at = Number(line.slice(1)) * 1000;
+        else if (line && !times.has(line)) times.set(line, at);
+      }
+      resolve(times);
+    });
+  });
+}
+
+/** Done tickets' doneAt: last commit, else (not committed, or no git) the file's modification time */
+async function stampDone(repo: string, tickets: Ticket[], options: { noGit?: boolean; cache?: DoneCache }): Promise<void> {
+  const done = tickets.filter(isDone);
+  if (done.length === 0) return;
+  // git log runs only when the done tickets changed (status, text, committed or not)
+  const key = JSON.stringify(done.map((t) => [t.path, t.text, t.uncommitted]));
+  let times = options.cache?.key === key ? options.cache.times : undefined;
+  if (!times) {
+    times = options.noGit ? new Map<string, number>() : await lastCommitTimes(repo);
+    if (options.cache) Object.assign(options.cache, { key, times });
+  }
+  for (const t of done) {
+    const committed = t.uncommitted ? undefined : times.get(t.path);
+    if (committed !== undefined) t.doneAt = committed;
+    else {
+      try {
+        t.doneAt = statSync(join(repo, t.path)).mtimeMs;
+      } catch {
+        t.doneAt = 0;
+      }
+    }
+  }
+}
+
+/** Last git log of the done tickets, kept between reads (see stampDone) */
+export interface DoneCache {
+  key?: string;
+  times?: Map<string, number>;
+}
+
 /** Read every ticket of a repo now. `noGit` (demo): everything counts as committed */
-export async function loadTickets(repo: string, options: { noGit?: boolean } = {}): Promise<Ticket[]> {
+export async function loadTickets(repo: string, options: { noGit?: boolean; cache?: DoneCache } = {}): Promise<Ticket[]> {
   const dirty = options.noGit ? new Set<string>() : await uncommittedPaths(repo);
   const files = ticketFiles(repo).flatMap((f) => {
     const path = relative(repo, f.path);
@@ -237,7 +321,9 @@ export async function loadTickets(repo: string, options: { noGit?: boolean } = {
       return [];
     }
   });
-  return resolveTickets(files);
+  const tickets = resolveTickets(files);
+  await stampDone(repo, tickets, options);
+  return tickets;
 }
 
 /** The backlog of one repo, read again at most every REFRESH_MS when the board asks for it */
@@ -245,6 +331,7 @@ export class Backlog {
   private readonly repo: string;
   private readonly noGit: boolean;
   private current: Ticket[] = [];
+  private readonly doneCache: DoneCache = {};
   private loadedAt = 0;
   private loading: Promise<void> | undefined;
 
@@ -261,6 +348,11 @@ export class Backlog {
   /** Open tickets in board order */
   open(): Ticket[] {
     return openTickets(this.current);
+  }
+
+  /** The backlog column: open tickets, then the recently done ones (all of them with `allDone`) */
+  board(options: { allDone?: boolean } = {}): Ticket[] {
+    return backlogTickets(this.current, options);
   }
 
   get(id: string): Ticket | undefined {
@@ -284,7 +376,7 @@ export class Backlog {
     let changed = false;
     this.loading = (async () => {
       try {
-        const next = await loadTickets(this.repo, { noGit: this.noGit });
+        const next = await loadTickets(this.repo, { noGit: this.noGit, cache: this.doneCache });
         changed = JSON.stringify(next) !== JSON.stringify(this.current);
         this.current = next;
       } finally {
