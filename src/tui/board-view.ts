@@ -1,6 +1,6 @@
 // Board: the backlog (tickets) and the four run columns with cards, header line, footer line.
 
-import { runForTicket, type Ticket } from "../board/backlog.ts";
+import { deliveredTicket, isDone, runForTicket, type Ticket } from "../board/backlog.ts";
 import { BOARD_COLUMNS, type BoardColumn, COLUMNS, type Column, columnFor, sortRuns } from "../board/columns.ts";
 import type { RunState } from "../engine/types.ts";
 import type { ModelCheckState } from "../board/manager.ts";
@@ -12,8 +12,12 @@ const MIN_COLUMN_WIDTH = 30;
 
 export interface BoardModel {
   runs: RunState[];
-  /** Open tickets in board order (see backlog.ts) */
+  /** The backlog column: open tickets in board order, then recently done ones (see backlog.ts) */
   tickets?: Ticket[];
+  /** Every ticket, done ones included, to see which delivered runs are done; default: tickets */
+  allTickets?: Ticket[];
+  /** All done tickets are shown (t), not only the recent ones */
+  allDone?: boolean;
   /** Run id, or ticket id in the backlog */
   selectedId?: string;
   /** Column of the selection (index in BOARD_COLUMNS); with no card selected the column to highlight */
@@ -70,23 +74,33 @@ export function groupCards(runs: RunState[], tickets: readonly Ticket[], filter:
   return { backlog: tickets.filter((t) => ticketMatchesFilter(t, filter)), ...groupRuns(runs, filter) };
 }
 
-function renderCard(run: RunState, column: Column, width: number, selected: boolean, now: number): string[] {
+function renderCard(run: RunState, column: Column, width: number, selected: boolean, now: number, delivered?: Ticket): string[] {
   const inner = width - 2;
   const compact = inner < 26;
+  const k = (key: string, rest: string) => (compact ? c.gray(key) : `${c.gray("[")}${c.white(key)}${c.gray("]")}${c.gray(rest)}`);
   const title = wrapText(run.title, inner);
   const lines = [
     spread(c.cyan(run.repoName) + c.darkGray(` #${run.id}`), c.gray(elapsed(run, now)), inner),
     c.bold(c.white(fit(title[0] ?? "", inner))),
     title.length > 1 ? c.bold(c.white(fit(title.length > 2 ? `${title[1]!.slice(0, -1)}…` : title[1]!, inner))) : "",
     nodeBadge(run, now),
-    statusLine(run, now),
-    spread(diffText(run), cardHints(run, column, compact), inner),
+    delivered ? deliveredLine(delivered) : statusLine(run, now),
+    spread(diffText(run), delivered ? k("d", "one") : cardHints(run, column, compact), inner),
   ];
   return frame(lines, column, width, selected);
 }
 
+/** A delivered run whose ticket is done in the base branch: its request was merged */
+export function deliveredLine(ticket: Ticket): string {
+  return c.green(`✓ delivered · ${ticket.number} ${ticket.status}`);
+}
+
 /** What a ticket card says about the ticket's state, one line; with a run: the run */
 export function ticketStatusLine(t: Ticket, run?: RunState): string {
+  if (isDone(t)) {
+    const mark = t.status === "wontfix" ? c.gray(`✗ ${t.status}`) : c.green(`✓ ${t.status}`);
+    return run ? mark + c.gray(` · run #${run.id}`) : mark;
+  }
   if (run) {
     const done = run.status === "succeeded" ? "ready to merge" : run.status;
     return c.lightBlue(`▶ run #${run.id} · ${done}`);
@@ -98,10 +112,11 @@ export function ticketStatusLine(t: Ticket, run?: RunState): string {
 
 function renderTicketCard(t: Ticket, width: number, selected: boolean, run: RunState | undefined): string[] {
   const inner = width - 2;
-  const dim = t.state === "blocked" && !run;
+  const done = isDone(t);
+  const dim = done || (t.state === "blocked" && !run);
   const titleColor = dim ? c.gray : (s: string) => c.bold(c.white(s));
   const title = wrapText(t.title, inner);
-  const criteria = t.criteria.total > 0 ? c.gray(`☐ ${t.criteria.done}/${t.criteria.total}`) : "";
+  const criteria = t.criteria.total > 0 && !done ? c.gray(`☐ ${t.criteria.done}/${t.criteria.total}`) : "";
   const notes = [t.uncommitted ? c.orange("not committed") : "", t.warnings.length > 0 ? c.orange(`⚠ ${t.warnings[0]}`) : ""].filter(Boolean).join(c.darkGray(" · "));
   const lines = [
     spread(c.cyan(t.feature) + c.darkGray(` · ${t.number}`), criteria, inner),
@@ -130,6 +145,7 @@ export function visibleColumnRange(width: number, selectedColumn: number, total 
 
 export function renderBoard(model: BoardModel, width: number, height: number): string[] {
   const cards = groupCards(model.runs, model.tickets ?? [], model.filter);
+  const allTickets = model.allTickets ?? model.tickets ?? [];
   const all = model.runs;
   const running = all.filter((r) => r.status === "running").length;
   const waiting = all.filter((r) => r.status === "waiting").length;
@@ -156,7 +172,10 @@ export function renderBoard(model: BoardModel, width: number, height: number): s
     const items: readonly { id: string }[] = cards[col.id];
     const color = COLUMN_COLOR[col.id];
     const isSelectedCol = colIndex === model.selectedColumn;
-    const header = `${color("●")} ${isSelectedCol ? c.bold(c.white(col.title)) : c.white(col.title)} ${c.gray(String(items.length))}`;
+    // the backlog counts its open tickets; the done ones below them get a count of their own
+    const doneCount = col.id === "backlog" ? (items as Ticket[]).filter(isDone).length : 0;
+    const count = c.gray(String(items.length - doneCount)) + (doneCount > 0 ? c.darkGray(` ✓${doneCount}`) : "");
+    const header = `${color("●")} ${isSelectedCol ? c.bold(c.white(col.title)) : c.white(col.title)} ${count}`;
     const lines = [fit(` ${header}`, colWidth)];
     const capacity = Math.max(1, Math.floor((bodyHeight - 1) / CARD_HEIGHT));
     const selIndex = items.findIndex((r) => r.id === model.selectedId);
@@ -168,7 +187,7 @@ export function renderBoard(model: BoardModel, width: number, height: number): s
       lines.push(
         ...(col.id === "backlog"
           ? renderTicketCard(item as Ticket, colWidth, selected, runForTicket(item as Ticket, model.runs))
-          : renderCard(item as RunState, col.id, colWidth, selected, model.now)),
+          : renderCard(item as RunState, col.id, colWidth, selected, model.now, deliveredTicket(item as RunState, allTickets))),
       );
     }
     const hidden = items.length - offset - visible.length;
@@ -185,7 +204,7 @@ export function renderBoard(model: BoardModel, width: number, height: number): s
   const scrollHint = shown.length < BOARD_COLUMNS.length ? c.darkGray(` [${startCol + 1}-${endCol}/${BOARD_COLUMNS.length}]`) : "";
   const inBacklog = BOARD_COLUMNS[model.selectedColumn]?.id === "backlog";
   const keys = inBacklog
-    ? " ←→ column  ↑↓ ticket  ⏎ show ticket  s start run  n new ticket  N new run  / search  q quit"
+    ? ` ←→ column  ↑↓ ticket  ⏎ show ticket  s start run  n new ticket  N new run  t ${model.allDone ? "recent" : "all"} done  / search  q quit`
     : " ←→ column  ↑↓ card  ⏎ details  n new ticket  N new run  w watch  s steer  a answer  m merge  u update  p PR  r resume  f finish  b budget  d discard  x abort  c check models  / search  q quit";
   out.push(fit("", width));
   out.push(fit(c.gray(keys) + scrollHint, width));

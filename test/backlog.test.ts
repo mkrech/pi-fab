@@ -4,7 +4,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
-import { Backlog, loadTickets, openTickets, parseTicket } from "../src/board/backlog.ts";
+import { Backlog, DONE_SHOWN, backlogTickets, deliveredTicket, loadTickets, openTickets, parseTicket, ticketStartBlocker } from "../src/board/backlog.ts";
+import type { RunState } from "../src/engine/types.ts";
 import { renderBoard } from "../src/tui/board-view.ts";
 import { renderTicket } from "../src/tui/ticket-view.ts";
 
@@ -176,5 +177,64 @@ describe("backlog on the board", () => {
     assert.match(text, /blocked by ◌ 01 Add and subtract, ◌ 02 Multiply/);
     assert.match(text, /What to build: Divide with clear error end to end\./, "Markdown rendered, no **");
     assert.doesNotMatch(text, /\*\*/);
+  });
+});
+
+describe("done tickets in the backlog", () => {
+  /** Commit with a fixed date, so the order of the done tickets is known */
+  function commitAt(root: string, files: Record<string, string>, seconds: number): void {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    const date = `${seconds} +0000`;
+    execFileSync("git", ["add", "-A"], { cwd: root });
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c"], { cwd: root, env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } });
+  }
+
+  it("shows open tickets first, then the done ones, most recently committed first", async () => {
+    const root = repo(CALC);
+    commitAt(root, { ".scratch/calc/issues/02-multiply.md": ticket("02", "Multiply", "01", "resolved") }, 1_700_000_000);
+    commitAt(root, { ".scratch/calc/issues/01-add-and-subtract.md": ticket("01", "Add and subtract", "None", "done") }, 1_700_000_100);
+    const tickets = await loadTickets(root);
+    assert.equal(tickets.find((t) => t.number === "02")!.doneAt, 1_700_000_000_000);
+    assert.deepEqual(
+      backlogTickets(tickets).map((t) => t.number),
+      ["03", "04", "01", "02"],
+    );
+  });
+
+  it("shows only the last few done tickets, all of them with allDone", async () => {
+    const files: Record<string, string> = {};
+    for (let i = 1; i <= DONE_SHOWN + 2; i++) files[`.scratch/old/issues/0${i}-t.md`] = ticket(`0${i}`, `T${i}`, "None", "resolved");
+    const tickets = await loadTickets(repo(files));
+    assert.equal(backlogTickets(tickets).length, DONE_SHOWN);
+    assert.equal(backlogTickets(tickets, { allDone: true }).length, DONE_SHOWN + 2);
+  });
+
+  it("draws done tickets dimmed with their status, counted apart from the open ones", async () => {
+    const root = repo({ ...CALC, ".scratch/calc/issues/01-add-and-subtract.md": ticket("01", "Add and subtract", "None", "resolved") });
+    const tickets = await loadTickets(root);
+    const text = strip(renderBoard({ runs: [], tickets: backlogTickets(tickets), selectedColumn: 0, filter: "", filterActive: false, repoLabel: "", now: 0, demo: false }, 160, 60));
+    assert.match(text, /Backlog 3 ✓1/);
+    assert.match(text, /✓ resolved/);
+    assert.match(text, /t all done/, "footer names the toggle");
+    assert.match(ticketStartBlocker(tickets.find((t) => t.number === "01")!, []) ?? "", /is resolved: nothing to start/);
+  });
+
+  it("knows a run delivered as a request is done once its ticket is resolved in the main checkout", async () => {
+    const path = ".scratch/calc/issues/01-add-and-subtract.md";
+    const run = (over: Partial<RunState> = {}) =>
+      ({ id: "r1", title: "Add", repoName: "calc", workflowName: "ImplementTicket", status: "succeeded", inputs: { ticket: path }, context: { pr_url: "https://forge.example/pr/1" }, history: [], visits: {}, stats: { tokens: 0 }, createdAt: 1, updatedAt: 1, ...over }) as unknown as RunState;
+    const open = await loadTickets(repo(CALC));
+    assert.equal(deliveredTicket(run(), open), undefined, "ticket still open: the request is not merged yet");
+    const done = await loadTickets(repo({ ...CALC, [path]: ticket("01", "Add and subtract", "None", "resolved") }));
+    assert.equal(deliveredTicket(run(), done)?.number, "01");
+    assert.equal(deliveredTicket(run({ context: {} }), done), undefined, "merged locally with m, not delivered");
+    assert.equal(deliveredTicket(run({ status: "running" }), done), undefined);
+
+    const text = strip(renderBoard({ runs: [run()], tickets: backlogTickets(done), allTickets: done, selectedColumn: 4, filter: "", filterActive: false, repoLabel: "", now: 0, demo: false }, 200, 40));
+    assert.match(text, /✓ delivered · 01 resolved/);
+    assert.match(text, /\[d\]one/);
   });
 });

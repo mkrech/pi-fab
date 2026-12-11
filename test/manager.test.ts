@@ -238,6 +238,19 @@ describe("RunManager with git", () => {
     git(repo, "checkout", "-q", "main");
     await manager.discard(state.id);
     assert.ok(!existsSync(state.worktree));
+    assert.equal(state.closed, "discarded");
+  });
+
+  it("finishes a delivered run like a discard, but records it as delivered", async () => {
+    const repo = makeRepo();
+    const manager = new RunManager({ repo, executors: fakeExecutors });
+    const mini = manager.listWorkflows().find((w) => w.name === "Mini")!;
+    const state = await manager.createRun(mini.path, "Z", { task: "Z" });
+    await waitFor(() => state.status === "succeeded");
+    await manager.discard(state.id, "delivered");
+    assert.ok(!existsSync(state.worktree));
+    assert.equal(state.merged, true);
+    assert.equal(state.closed, "delivered");
   });
 
   it("marks running runs as interrupted after a restart", async () => {
