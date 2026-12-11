@@ -14,6 +14,7 @@ export class BoardClient {
   private nextId = 1;
   private readonly pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
   private readonly eventListeners = new Set<(e: RunsEvent) => void>();
+  private readonly anyEventListeners = new Set<(e: { event: string }) => void>();
   private readonly closeListeners = new Set<() => void>();
   private closed = false;
 
@@ -52,8 +53,9 @@ export class BoardClient {
   }
 
   private dispatch(msg: Record<string, unknown>): void {
-    if (msg.event === "runs") {
-      for (const l of this.eventListeners) l(msg as unknown as RunsEvent);
+    if (typeof msg.event === "string") {
+      if (msg.event === "runs") for (const l of this.eventListeners) l(msg as unknown as RunsEvent);
+      for (const l of this.anyEventListeners) l(msg as { event: string });
       return;
     }
     const id = typeof msg.id === "number" ? msg.id : -1;
@@ -125,6 +127,11 @@ export class BoardClient {
   async subscribe(listener: (e: RunsEvent) => void): Promise<void> {
     this.eventListeners.add(listener);
     await this.request("subscribe");
+  }
+
+  /** Receive every event (board, log, runs) */
+  onEvent(listener: (e: { event: string }) => void): void {
+    this.anyEventListeners.add(listener);
   }
 
   onClose(listener: () => void): void {

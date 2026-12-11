@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { RunManager } from "../src/board/manager.ts";
 import { BoardClient, findBoards } from "../src/control/client.ts";
-import { type BoardInfo, type RunSummary, boardLabels, matchesBoard, socketPath } from "../src/control/protocol.ts";
+import { type BoardInfo, PROTOCOL_VERSION, type RunSummary, boardLabels, matchesBoard, socketPath } from "../src/control/protocol.ts";
 import { type ControlServer, startControlServer } from "../src/control/server.ts";
 import type { Executors } from "../src/engine/types.ts";
 
@@ -82,7 +82,8 @@ describe("control socket", () => {
     const client = await BoardClient.connect(server.path);
     try {
       const info = await client.hello();
-      assert.equal(info.protocol, 1);
+      assert.equal(info.protocol, PROTOCOL_VERSION);
+      assert.equal(info.daemon, false);
       assert.equal(info.pid, process.pid);
       const runs = await client.list();
       assert.equal(runs.length, 1);

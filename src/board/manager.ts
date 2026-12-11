@@ -38,6 +38,8 @@ export interface ManagedRun {
   state: RunState;
   runner?: WorkflowRunner;
   log: LogEntry[];
+  /** Entries dropped from the front of log (MAX_LOG), so log[i] is entry logDropped + i */
+  logDropped?: number;
 }
 
 export interface ManagerOptions {
@@ -296,7 +298,7 @@ export class RunManager implements Board {
       if (!exclude) return;
       mkdirSync(dirname(exclude), { recursive: true });
       const current = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
-      const wanted = ["/.board/runs/", "/.board/sessions/", "/.board/lock", "/.board/lock.takeover"];
+      const wanted = ["/.board/runs/", "/.board/sessions/", "/.board/lock", "/.board/lock.takeover", "/.board/daemon.log"];
       // a worktree directory inside the repo must not show up as untracked in the main checkout
       const dir = this.worktreeDir;
       if (dir) {
@@ -700,7 +702,11 @@ export class RunManager implements Board {
       last.text += entry.text;
     } else {
       run.log.push({ ...entry, append: false });
-      if (run.log.length > MAX_LOG) run.log.splice(0, run.log.length - MAX_LOG);
+      if (run.log.length > MAX_LOG) {
+        const drop = run.log.length - MAX_LOG;
+        run.log.splice(0, drop);
+        run.logDropped = (run.logDropped ?? 0) + drop;
+      }
     }
     this.notify();
   }

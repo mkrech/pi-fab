@@ -32,7 +32,10 @@ export interface AppOptions {
   tui: TUI;
   terminal: Terminal;
   demo: boolean;
+  /** q: quit; with onStop (the runs live in the daemon) q only disconnects */
   onQuit: () => void;
+  /** Q: stop the daemon, which interrupts and saves its active runs; only for a daemon's board */
+  onStop?: () => void;
   /** Tickets for the backlog column; default: the ticket files under .scratch in the manager's repo */
   backlog?: Backlog;
 }
@@ -44,6 +47,7 @@ export class BoardApp implements Component, Focusable {
   private readonly terminal: Terminal;
   private readonly demo: boolean;
   private readonly onQuit: () => void;
+  private readonly onStop: (() => void) | undefined;
   private readonly backlog: Backlog;
   /** t: every done ticket in the backlog, not only the recent ones */
   private allDone = false;
@@ -66,6 +70,7 @@ export class BoardApp implements Component, Focusable {
     this.terminal = options.terminal;
     this.demo = options.demo;
     this.onQuit = options.onQuit;
+    this.onStop = options.onStop;
     this.backlog = options.backlog ?? new Backlog(this.manager.repo, { noGit: this.demo });
     this.steerInput.focused = true;
     // ?.: headless terminals (snapshot script, tests) have neither
@@ -537,6 +542,11 @@ export class BoardApp implements Component, Focusable {
   }
 
   private confirmQuit(): void {
+    // the daemon keeps the runs going
+    if (this.onStop) {
+      this.onQuit();
+      return;
+    }
     const active = this.manager.list().filter((r) => r.status === "running" || r.status === "waiting").length;
     if (active === 0) {
       this.onQuit();
@@ -546,6 +556,27 @@ export class BoardApp implements Component, Focusable {
       "Quit",
       `${active} run(s) are still active. Quitting cancels them and saves them as interrupted. Worktrees are kept.`,
       () => this.onQuit(),
+      () => {
+        this.dialog = undefined;
+      },
+      true,
+    );
+  }
+
+  /** Q: stop the daemon; it cancels active runs and saves them as interrupted */
+  private confirmStop(stop: () => void): void {
+    const active = this.manager.list().filter((r) => r.status === "running" || r.status === "waiting").length;
+    if (active === 0) {
+      stop();
+      return;
+    }
+    this.dialog = new ConfirmDialog(
+      "Stop the daemon",
+      `${active} run(s) are still active. Stopping the daemon cancels them and saves them as interrupted; resume them with r. Worktrees are kept. (q only disconnects, and they keep running.)`,
+      () => {
+        this.dialog = undefined;
+        stop();
+      },
       () => {
         this.dialog = undefined;
       },
@@ -662,6 +693,7 @@ export class BoardApp implements Component, Focusable {
     else if (data === "/") this.filterActive = true;
     else if (matchesKey(data, "escape")) this.filter = "";
     else if (data === "q") this.confirmQuit();
+    else if (data === "Q" && this.onStop) this.confirmStop(this.onStop);
     else this.handleCommonRunKeys(data, this.selectedRunId());
   }
 
@@ -799,6 +831,7 @@ export class BoardApp implements Component, Focusable {
           repoLabel: this.demo ? "simulated runs, no pi, no tokens" : this.manager.repo.replace(homedir(), "~"),
           now,
           demo: this.demo,
+          ...(this.onStop ? { daemon: true } : {}),
           models: this.manager.models,
           ...(this.selectedId ? { selectedId: this.selectedId } : {}),
         };
