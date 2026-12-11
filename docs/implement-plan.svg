@@ -1,51 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 760" font-family="Helvetica, Arial, sans-serif" font-size="13">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 760" font-family="Helvetica, Arial, sans-serif" font-size="13">
   <title>pi-fab – implement-plan workflow</title>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+      <path d="M0,0 L10,5 L0,10 z" fill="#9aa0a8"/>
     </marker>
     <style>
+      text{fill:#e6edf3}
       .t{font-weight:bold;font-size:14px}
-      .s{fill:#444;font-size:11.5px}
-      .l{fill:#666;font-size:11px}
-      .ln{stroke:#555;stroke-width:1.4;fill:none;marker-end:url(#a)}
-      .dl{stroke:#999;stroke-width:1.3;fill:none;stroke-dasharray:5 4;marker-end:url(#a)}
-      .br{stroke:#888;stroke-width:1.3;fill:none}
+      .s{fill:#b1bac4;font-size:11.5px}
+      .l{fill:#8b949e;font-size:11px}
+      .ln{stroke:#9aa0a8;stroke-width:1.4;fill:none;marker-end:url(#a)}
+      .dl{stroke:#6e7681;stroke-width:1.3;fill:none;stroke-dasharray:5 4;marker-end:url(#a)}
+      .br{stroke:#6e7681;stroke-width:1.3;fill:none}
     </style>
   </defs>
-  <rect width="820" height="760" fill="#fbfbfa"/>
+  <rect width="860" height="760" fill="#0d1117"/>
   <text x="30" y="34" font-size="20" font-weight="bold">implement-plan</text>
   <text x="30" y="54" class="s">examples/workflows/implement-plan.dot · started with N, field plan = path to plan.md</text>
-  <polygon points="330,78 346,92 330,106 314,92" fill="#eee" stroke="#777" stroke-width="1.5"/>
+  <polygon points="330,78 346,92 330,106 314,92" fill="#21262d" stroke="#9aa0a8" stroke-width="1.5"/>
   <text x="356" y="97" class="s">Start</text>
-  <rect x="316" y="666" width="28" height="28" fill="#eee" stroke="#777" stroke-width="1.5"/>
-  <rect x="320" y="670" width="20" height="20" fill="none" stroke="#777" stroke-width="1"/>
+  <rect x="316" y="666" width="28" height="28" fill="#21262d" stroke="#9aa0a8" stroke-width="1.5"/>
+  <rect x="320" y="670" width="20" height="20" fill="none" stroke="#9aa0a8" stroke-width="1"/>
   <text x="356" y="685" class="s">Exit</text>
-  <polygon points="235,128 435,128 425,170 225,170" fill="#eef6e8" stroke="#5b9a3c" stroke-width="1.5"/>
+  <polygon points="235,128 435,128 425,170 225,170" fill="#13261a" stroke="#3fb950" stroke-width="1.5"/>
   <text x="330.0" y="146" text-anchor="middle" class="t">Toolchain</text>
   <text x="330.0" y="162" text-anchor="middle" class="l">.board/check.sh present?</text>
-  <polygon points="235,198 435,198 425,240 225,240" fill="#eef6e8" stroke="#5b9a3c" stroke-width="1.5"/>
+  <polygon points="235,198 435,198 425,240 225,240" fill="#13261a" stroke="#3fb950" stroke-width="1.5"/>
   <text x="330.0" y="216" text-anchor="middle" class="t">Preflight Compile</text>
   <text x="330.0" y="232" text-anchor="middle" class="l">.board/build.sh, if there is one</text>
-  <polygon points="235,268 435,268 425,310 225,310" fill="#eef6e8" stroke="#5b9a3c" stroke-width="1.5"/>
+  <polygon points="235,268 435,268 425,310 225,310" fill="#13261a" stroke="#3fb950" stroke-width="1.5"/>
   <text x="330.0" y="286" text-anchor="middle" class="t">Preflight Lint</text>
   <text x="330.0" y="302" text-anchor="middle" class="l">.board/lint.sh, if there is one</text>
-  <rect x="225" y="352" width="210" height="42" rx="8" ry="8" fill="#e7f0fb" stroke="#4a7fc1" stroke-width="1.5"/>
+  <rect x="225" y="352" width="210" height="42" rx="8" ry="8" fill="#122338" stroke="#58a6ff" stroke-width="1.5"/>
   <text x="330.0" y="370" text-anchor="middle" class="t">Implement</text>
   <text x="330.0" y="386" text-anchor="middle" class="l">every step of the plan, TDD · xhigh</text>
-  <rect x="225" y="422" width="210" height="42" rx="8" ry="8" fill="#e7f0fb" stroke="#4a7fc1" stroke-width="1.5"/>
+  <rect x="225" y="422" width="210" height="42" rx="8" ry="8" fill="#122338" stroke="#58a6ff" stroke-width="1.5"/>
   <text x="330.0" y="440" text-anchor="middle" class="t">Simplify (Claude Opus)</text>
   <text x="330.0" y="456" text-anchor="middle" class="l">prompts/simplify.md · xhigh</text>
-  <rect x="225" y="492" width="210" height="42" rx="8" ry="8" fill="#e7f0fb" stroke="#4a7fc1" stroke-width="1.5"/>
+  <rect x="225" y="492" width="210" height="42" rx="8" ry="8" fill="#122338" stroke="#58a6ff" stroke-width="1.5"/>
   <text x="330.0" y="510" text-anchor="middle" class="t">Simplify (GPT-5.6 Sol)</text>
   <text x="330.0" y="526" text-anchor="middle" class="l">same prompt · max</text>
-  <polygon points="235,576 435,576 425,618 225,618" fill="#eef6e8" stroke="#5b9a3c" stroke-width="1.5"/>
+  <polygon points="235,576 435,576 425,618 225,618" fill="#13261a" stroke="#3fb950" stroke-width="1.5"/>
   <text x="330.0" y="594" text-anchor="middle" class="t">Verify</text>
   <text x="330.0" y="610" text-anchor="middle" class="l">merge base · build · lint · check</text>
-  <rect x="520" y="268" width="180" height="42" rx="8" ry="8" fill="#e7f0fb" stroke="#4a7fc1" stroke-width="1.5"/>
+  <rect x="520" y="268" width="180" height="42" rx="8" ry="8" fill="#122338" stroke="#58a6ff" stroke-width="1.5"/>
   <text x="610.0" y="286" text-anchor="middle" class="t">Fix Lints</text>
   <text x="610.0" y="302" text-anchor="middle" class="l">xhigh · at most 3 visits</text>
-  <rect x="520" y="576" width="180" height="42" rx="8" ry="8" fill="#e7f0fb" stroke="#4a7fc1" stroke-width="1.5"/>
+  <rect x="520" y="576" width="180" height="42" rx="8" ry="8" fill="#122338" stroke="#58a6ff" stroke-width="1.5"/>
   <text x="610.0" y="594" text-anchor="middle" class="t">Fixup</text>
   <text x="610.0" y="610" text-anchor="middle" class="l">xhigh · at most 3 visits</text>
   <path d="M330,106 L330,128" class="ln"/>
@@ -69,25 +70,25 @@
   <path d="M520,606 L435,606" class="ln"/>
   <text x="477.5" y="620" text-anchor="middle" class="l">again</text>
   <path d="M227,149 L165,149 L165,680 L316,680" class="dl"/>
-  <path d="M227,219 L165,219" class="br" stroke="#999" stroke-dasharray="5 4"/>
+  <path d="M227,219 L165,219" class="br" stroke="#6e7681" stroke-dasharray="5 4"/>
   <text x="157" y="258" text-anchor="end" class="l">fail:</text>
   <text x="157" y="273" text-anchor="end" class="l">run ends</text>
   <text x="157" y="288" text-anchor="end" class="l">failed</text>
   <text x="735" y="106" class="l">board column</text>
   <path d="M735,128 L743,128 L743,310 L735,310" class="br"/>
-  <text x="751" y="217.0" class="t" font-size="12.5px">Working</text>
+  <text x="751" y="217.0" class="t" font-size="12.5px" style="fill:#58a6ff">● Working</text>
   <text x="751" y="232.0" class="l">phase plan</text>
   <path d="M735,352 L743,352 L743,534 L735,534" class="br"/>
-  <text x="751" y="441.0" class="t" font-size="12.5px">Working</text>
+  <text x="751" y="441.0" class="t" font-size="12.5px" style="fill:#58a6ff">● Working</text>
   <text x="751" y="456.0" class="l"></text>
   <path d="M735,576 L743,576 L743,618 L735,618" class="br"/>
-  <text x="751" y="595.0" class="t" font-size="12.5px">Verify</text>
+  <text x="751" y="595.0" class="t" font-size="12.5px" style="fill:#3fb950">● Verify</text>
   <text x="751" y="610.0" class="l"></text>
   <path d="M735,666 L743,666 L743,694 L735,694" class="br"/>
-  <text x="751" y="678.0" class="t" font-size="12.5px">Merge</text>
+  <text x="751" y="678.0" class="t" font-size="12.5px" style="fill:#79c0ff">● Merge</text>
   <text x="751" y="693.0" class="l">D · m · p</text>
-  <rect x="30" y="717" width="26" height="16" rx="4" ry="4" fill="#e7f0fb" stroke="#4a7fc1" stroke-width="1.5"/>
+  <rect x="30" y="717" width="26" height="16" rx="4" ry="4" fill="#122338" stroke="#58a6ff" stroke-width="1.5"/>
   <text x="64" y="730" class="s">pi agent stage (box), in the run's worktree</text>
-  <polygon points="346,717 366,717 360,733 340,733" fill="#eef6e8" stroke="#5b9a3c" stroke-width="1.5"/>
+  <polygon points="346,717 366,717 360,733 340,733" fill="#13261a" stroke="#3fb950" stroke-width="1.5"/>
   <text x="374" y="730" class="s">shell script (parallelogram), exit code 0 = succeeded</text>
 </svg>
