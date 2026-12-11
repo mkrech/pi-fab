@@ -43,6 +43,8 @@ pi install npm:pi-fab           # optional: control running boards from pi, see 
 pi-fab --demo                   # look around first: simulated runs, no pi, no tokens
 ```
 
+The demo opens with a backlog of tickets and starts three of them itself, the way `s` does; start the ready ones with `s`, merge finished runs with `m` and watch their tickets move below `── done ──`.
+
 ### Your first project
 
 ```bash

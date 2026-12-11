@@ -25,6 +25,7 @@ const show = (label: string) => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const press = (keys: string) => app.handleInput(keys);
 
+app.render(width); // starts reading the backlog
 await sleep(9000);
 show("Board");
 press("\u001b[C"); // right
