@@ -2,7 +2,7 @@
 
 Collected ideas, not yet implemented. Order without priority.
 
-Done since they were collected: the board's state reachable from pi over a Unix socket (`src/control/`, a first step of the daemon idea below: the board process serves it, the TUI stays in that process), tickets from `/to-tickets` as a backlog that start runs (README, "Backlog"), and an agent that resolves merge conflicts when a run is brought up to date with its base (`u`, README, "Updating a run").
+Done since they were collected: the board's state reachable from pi over a Unix socket (`src/control/`, a first step of the daemon idea below: the board process serves it, the TUI stays in that process), tickets from `/to-tickets` as a backlog that start runs (docs/backlog.md), and an agent that resolves merge conflicts when a run is brought up to date with its base (`u`, docs/board.md, "Updating a run").
 
 Fabro describes its model as a *dark software factory*: humans define specs, gates and verification, the factory handles the rest. The following stages – server, environments and sandboxes – are steps toward that: away from the local process of the TUI, toward runs that keep running unattended and isolated.
 
@@ -282,7 +282,7 @@ Flow the skill prescribes:
 4. Change the file, run `pi-fab check`, fix errors until green
 5. Show the diff, commit only after asking
 
-Knowledge in the skill (references to `README.md` and `docs/decisions.md`):
+Knowledge in the skill (references to `docs/workflows.md` and `docs/decisions.md`):
 
 - supported DOT subset, node types, attributes, conditions, unsupported types
 - conventions: exactly one start and exit, `thread_id` only with `fidelity="full"`, fix loops with `max_node_visits`, gate labels with shorthand (`[A]`), checks via `.board/check.sh`

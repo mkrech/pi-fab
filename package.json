@@ -51,7 +51,9 @@
   "pi": {
     "extensions": [
       "./extension/pi-fab.ts"
-    ]
+    ],
+    "image": "https://raw.githubusercontent.com/mkrech/pi-fab/main/docs/demo.png",
+    "video": "https://raw.githubusercontent.com/mkrech/pi-fab/main/docs/demo.mp4"
   },
   "peerDependencies": {
     "@earendil-works/pi-tui": "*",
