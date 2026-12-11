@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { Backlog, DONE_SHOWN, backlogTickets, deliveredTicket, loadTickets, openTickets, parseTicket, ticketStartBlocker } from "../src/board/backlog.ts";
 import type { RunState } from "../src/engine/types.ts";
-import { renderBoard } from "../src/tui/board-view.ts";
+import { CARD_HEIGHT, DONE_CARD_HEIGHT, cardWindow, renderBoard } from "../src/tui/board-view.ts";
 import { renderTicket } from "../src/tui/ticket-view.ts";
 
 const roots: string[] = [];
@@ -236,5 +236,26 @@ describe("done tickets in the backlog", () => {
     const text = strip(renderBoard({ runs: [run()], tickets: backlogTickets(done), allTickets: done, selectedColumn: 4, filter: "", filterActive: false, repoLabel: "", now: 0, demo: false }, 200, 40));
     assert.match(text, /✓ delivered · 01 resolved/);
     assert.match(text, /\[d\]one/);
+  });
+});
+
+describe("flat cards for done tickets", () => {
+  it("draws a done ticket in four lines: number and status, then the title", async () => {
+    const root = repo({ ...CALC, ".scratch/calc/issues/01-add-and-subtract.md": ticket("01", "Add and subtract", "None", "resolved") });
+    const tickets = await loadTickets(root);
+    const lines = strip(renderBoard({ runs: [], tickets: backlogTickets(tickets), selectedColumn: 0, filter: "", filterActive: false, repoLabel: "", now: 0, demo: false }, 160, 60)).split("\n");
+    const status = lines.findIndex((l) => /calc · 01\s+✓ resolved/.test(l));
+    assert.ok(status > 0, "number and status share the first line");
+    assert.match(lines[status + 1]!, /Add and subtract/);
+    assert.match(lines[status + 2]!, /^└/, "the frame closes right after the title");
+    assert.match(lines[status - 1]!, /^┌/);
+  });
+
+  it("fits cards of different heights into a column and keeps the selected one whole", () => {
+    const heights = [CARD_HEIGHT, CARD_HEIGHT, DONE_CARD_HEIGHT, DONE_CARD_HEIGHT, DONE_CARD_HEIGHT];
+    assert.deepEqual(cardWindow(heights, -1, 26), [0, 4], "8 + 8 + 4 + 4 fit into 26, the fifth does not");
+    assert.deepEqual(cardWindow(heights, 4, 26), [1, 5], "scrolls one card so the last done ticket is whole");
+    assert.deepEqual(cardWindow(heights, 0, 5), [0, 1], "always at least the selected card");
+    assert.deepEqual(cardWindow([CARD_HEIGHT, CARD_HEIGHT, CARD_HEIGHT], 2, 17), [1, 3], "uniform cards scroll as before");
   });
 });

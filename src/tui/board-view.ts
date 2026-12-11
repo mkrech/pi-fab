@@ -8,6 +8,8 @@ import { COLUMN_COLOR, cardHints, diffText, elapsed, nodeBadge, statusLine } fro
 import { box, c, fit, formatTotalCost, spread, wrapText } from "./draw.ts";
 
 export const CARD_HEIGHT = 8;
+/** Done tickets get a flat card: number and status, title (plus the frame) */
+export const DONE_CARD_HEIGHT = 4;
 const MIN_COLUMN_WIDTH = 30;
 
 export interface BoardModel {
@@ -110,9 +112,35 @@ export function ticketStatusLine(t: Ticket, run?: RunState): string {
   return c.orange(`◌ ${t.status || "no status"}`);
 }
 
+/** Height of a card on the board: flat for done tickets, the full card for everything else */
+export function cardHeight(item: RunState | Ticket, column: BoardColumn): number {
+  return column === "backlog" && isDone(item as Ticket) ? DONE_CARD_HEIGHT : CARD_HEIGHT;
+}
+
+/**
+ * Which cards of a column fit into `space` lines, as [start, end): from the top, scrolled down just
+ * far enough that the selected card (index, -1 for none) is whole on screen. At least one card.
+ */
+export function cardWindow(heights: readonly number[], selIndex: number, space: number): [number, number] {
+  const sum = (from: number, to: number) => heights.slice(from, to).reduce((a, h) => a + h, 0);
+  let start = 0;
+  if (selIndex >= 0) while (start < selIndex && sum(start, selIndex + 1) > space) start++;
+  let end = start;
+  while (end < heights.length && (end === start || sum(start, end + 1) <= space)) end++;
+  return [start, end];
+}
+
+/** A done ticket's flat card: feature, number and status on one line, the title dimmed below */
+function renderDoneTicketCard(t: Ticket, width: number, selected: boolean, run: RunState | undefined): string[] {
+  const inner = width - 2;
+  const lines = [spread(c.cyan(t.feature) + c.darkGray(` · ${t.number}`), ticketStatusLine(t, run), inner), c.gray(fit(t.title, inner))];
+  return frame(lines, "backlog", width, selected, DONE_CARD_HEIGHT);
+}
+
 function renderTicketCard(t: Ticket, width: number, selected: boolean, run: RunState | undefined): string[] {
   const inner = width - 2;
   const done = isDone(t);
+  if (done) return renderDoneTicketCard(t, width, selected, run);
   const dim = done || (t.state === "blocked" && !run);
   const titleColor = dim ? c.gray : (s: string) => c.bold(c.white(s));
   const title = wrapText(t.title, inner);
@@ -129,9 +157,9 @@ function renderTicketCard(t: Ticket, width: number, selected: boolean, run: RunS
   return frame(lines, "backlog", width, selected);
 }
 
-function frame(lines: string[], column: BoardColumn, width: number, selected: boolean): string[] {
+function frame(lines: string[], column: BoardColumn, width: number, selected: boolean, height = CARD_HEIGHT): string[] {
   const border = selected ? (s: string) => c.bold(COLUMN_COLOR[column](s)) : c.darkGray;
-  const boxed = box(lines, width, { border }, CARD_HEIGHT);
+  const boxed = box(lines, width, { border }, height);
   if (selected) boxed[0] = boxed[0]!.replace("┌─", "┌▶");
   return boxed;
 }
@@ -177,11 +205,11 @@ export function renderBoard(model: BoardModel, width: number, height: number): s
     const count = c.gray(String(items.length - doneCount)) + (doneCount > 0 ? c.darkGray(` ✓${doneCount}`) : "");
     const header = `${color("●")} ${isSelectedCol ? c.bold(c.white(col.title)) : c.white(col.title)} ${count}`;
     const lines = [fit(` ${header}`, colWidth)];
-    const capacity = Math.max(1, Math.floor((bodyHeight - 1) / CARD_HEIGHT));
     const selIndex = items.findIndex((r) => r.id === model.selectedId);
-    const offset = selIndex >= capacity ? selIndex - capacity + 1 : 0;
+    const heights = items.map((item) => cardHeight(item as RunState | Ticket, col.id));
+    const [offset, end] = cardWindow(heights, selIndex, bodyHeight - 1);
     if (offset > 0) lines[0] = spread(lines[0]!, c.darkGray(`↑${offset} `), colWidth);
-    const visible = items.slice(offset, offset + capacity);
+    const visible = items.slice(offset, end);
     for (const item of visible) {
       const selected = item.id === model.selectedId;
       lines.push(
