@@ -29,7 +29,7 @@ digraph Quick {
 | `tab` (prompt) | pi with `--no-tools`, own session |
 | `parallelogram` / `script=` | shell in the worktree, exit code 0 = `succeeded` |
 | `hexagon` (human) | Pending card; options from edge labels (`[A] Approve`), `freeform=true` for free text |
-| `diamond` (conditional) | evaluates `condition=` |
+| `diamond` (conditional) | evaluates `condition=`; see [Conditions](#conditions) |
 | `house` + `stack.child_workflow="file.dot"` | sub-workflow: runs another workflow inside this run; see [Sub-workflows](#sub-workflows) |
 | `thread_id` + `fidelity="full"` | one pi session across several nodes; follow-up nodes get "New since your last stage" (e.g. the check output) |
 | `model_stylesheet`, `model`, `provider`, `reasoning_effort` | `--model`, `--provider`, `--thinking`; see [Models](#models) |
@@ -66,6 +66,38 @@ What the planning and implementation workflows do in detail:
 - **`implement-plan`** stops right at `toolchain` without `.board/check.sh`. `.board/build.sh` and `.board/lint.sh` are optional; without them the preflight checks are skipped. `verify` first merges in the base branch (on conflicts it aborts, `fixup` resolves them), then build, lint and check. The two simplify rounds use the same prompt; which models they use is set in the stylesheet.
 
 You can validate a workflow with `pi-fab check <file>`; errors are also shown in the "New Run" dialog, which then refuses to start. Known gaps (e.g. parallel nodes) and design decisions are in [docs/decisions.md](decisions.md).
+
+## Conditions
+
+Edges choose the next stage with `condition=`, e.g. `checks -> exit [condition="outcome=succeeded"]`; `manager.stop_condition` on a [sub-workflow](#sub-workflows) uses the same language.
+
+| Part | Meaning |
+|---|---|
+| `key op value` | compare a key with a value |
+| `key` | true if the key is set and not empty, `false` or `0` |
+| `!`, `&&`, `\|\|` | not, and, or; `&&` binds tighter than `\|\|`; there are no parentheses |
+| `outcome`, `preferred_label` | outcome and chosen label of the previous stage |
+| `context.KEY` (or `KEY`) | a value in the run's context, e.g. set by `context_updates` |
+| `internal.*` | budget and versions, see [Versions and time budget](#versions-and-time-budget) |
+
+| Operator | Compares |
+|---|---|
+| `=`, `!=` | as numbers if both sides are numbers, otherwise as text |
+| `>`, `<`, `>=`, `<=` | numbers only; false if a side is not a number |
+| `contains` | text contains the value; on a list, one element equals it |
+| `matches` | JavaScript regular expression; false if the expression is invalid |
+
+A value ends at the next space, `&&` or `||`. A value with spaces or operators goes in double quotes, written `\"` inside the DOT attribute: `condition="context.status=\"needs review\""`.
+
+**Backslashes are read twice.** The DOT string turns `\\` into `\` and `\"` into `"` and keeps other pairs such as `\d` as they are. Then, inside a quoted condition value, every backslash escapes the next character and is dropped, so `\d` becomes `d`. This matters for `matches`:
+
+| In the `.dot` file | Regular expression | Matches `v12`? |
+|---|---|---|
+| `condition="v matches ^v\d+$"` | `^v\d+$` | yes: unquoted values keep their backslashes |
+| `condition="v matches \"^v\d+$\""` | `^vd+$` | no: the quotes drop the backslash |
+| `condition="v matches \"^v\\\\d+$\""` | `^v\d+$` | yes: four backslashes, two for DOT, two for the quotes |
+
+Leave regular expressions without spaces unquoted.
 
 ## Sub-workflows
 
