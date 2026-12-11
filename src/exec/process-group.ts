@@ -5,13 +5,22 @@
 /** Grace period between SIGTERM and SIGKILL when a process group is stopped */
 export const KILL_GRACE_MS = 5_000;
 
-/** Send a signal to the process group led by pid; false if the group no longer exists */
+/**
+ * Send a signal to the process group led by pid; false if neither the group nor the process exists.
+ * Right after spawn the child may not have called setsid yet, so its group does not exist: then
+ * the signal goes to the process itself, which would otherwise miss a cancel sent at once.
+ */
 export function signalProcessGroup(pid: number | undefined, signal: NodeJS.Signals): boolean {
   if (pid === undefined) return false;
   try {
     process.kill(-pid, signal);
     return true;
   } catch {
-    return false; // group already gone
+    try {
+      process.kill(pid, signal); // group not formed yet (or already gone)
+      return true;
+    } catch {
+      return false; // process already gone
+    }
   }
 }

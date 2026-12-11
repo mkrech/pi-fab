@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -313,12 +313,21 @@ describe("forge: ci-wait.sh", () => {
   });
 
   it("fails instead of passing if the CLI is missing, not logged in or the API fails", async () => {
-    // PATH with node, but without gh (the real gh may be installed)
+    // PATH with node and the system tools, but without gh and glab: the real gh may be installed,
+    // on CI runners even in /usr/bin, so the system directories are linked tool by tool
     const ctx = setup("github");
-    const nodeOnly = join(ctx.root, "node-only");
-    mkdirSync(nodeOnly);
-    execFileSync("ln", ["-s", process.execPath, join(nodeOnly, "node")]);
-    const missing = await run("ci-wait.sh", ctx, { PATH: `${nodeOnly}:/usr/bin:/bin`, PI_FAB_FORGE: "github" });
+    const tools = join(ctx.root, "tools-without-forge-cli");
+    mkdirSync(tools);
+    const linked = new Set(["node", "gh", "glab"]);
+    symlinkSync(process.execPath, join(tools, "node"));
+    for (const dir of ["/usr/bin", "/bin"]) {
+      for (const name of readdirSync(dir)) {
+        if (linked.has(name)) continue;
+        linked.add(name);
+        symlinkSync(join(dir, name), join(tools, name));
+      }
+    }
+    const missing = await run("ci-wait.sh", ctx, { PATH: tools, PI_FAB_FORGE: "github" });
     assert.equal(missing.exitCode, 1);
     assert.match(missing.output, /^FAIL: gh is not installed/m);
 

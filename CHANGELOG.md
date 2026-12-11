@@ -1,0 +1,79 @@
+# Changelog
+
+What changed in each release of pi-fab. pi shows the entries newer than your installed version after `pi update`.
+
+## [Unreleased]
+
+- CI on GitHub Actions: typecheck, tests and build on Node 22.18 and 24 for every push and pull request
+- `CONTRIBUTING.md`, templates for issues and pull requests, and this changelog in the npm package
+
+## [0.5.6] - 2026-12-11
+
+- Fixed: the workflow picture and the links into `docs/` were broken on pi.dev and npm; the README now uses absolute GitHub URLs
+- Fixed: the SVG pictures have a fixed size instead of shrinking to a small default
+- The implement-plan workflow picture is drawn on a dark background
+
+## [0.5.5] - 2026-12-11
+
+- Shorter README with a demo recording (pi-fab and pi side by side in Herdr) and a workflow picture; the details moved into `docs/`
+- Preview image and video for the pi.dev package gallery
+- "From spec to code" names `N` (new run) instead of `n`
+
+## [0.5.4] - 2026-12-11
+
+- `pi-fab --demo` starts from a backlog: done, ready, blocked and waiting tickets, three of them started the way `s` does; `m` on a ticket run resolves its ticket
+
+## [0.5.3] - 2026-12-11
+
+- The backlog shows the last 20 done tickets instead of five
+
+## [0.5.2] - 2026-12-11
+
+- A `── done ──` line separates done tickets from open ones in the backlog
+
+## [0.5.1] - 2026-12-11
+
+- Done tickets get flat cards (number, status, title)
+
+## [0.5.0] - 2026-12-11
+
+- Done tickets stay in the backlog, below the open ones, most recently done first; `t` shows all of them
+- `s` refuses done tickets
+- A run delivered as a pull/merge request is recognised as delivered once its ticket is resolved in the main checkout, on any forge; `d` finishes it and removes worktree and local branch
+
+## [0.4.1] - 2026-12-09
+
+- README starts with `pi-fab init` and creating tickets from pi
+
+## [0.4.0] - 2026-12-09
+
+- Workflows use the `.dot` extension; `.fabro` files are still read
+
+## [0.3.0] - 2026-12-09
+
+- pi can add tickets to the backlog with the tool `board_create_ticket`, like `n` on the board
+
+## [0.2.2] - 2026-12-09
+
+- Packaging only
+
+## [0.2.1] - 2026-12-09
+
+- Workflows are described as Graphviz DOT graphs that follow Fabro's conventions
+
+## [0.2.0] - 2026-12-09
+
+- `pi-fab init` guides through the setup step by step: git repo, project skeleton, workflows, `check.sh`, commit
+- Fabro is credited once; pi-fab is described on its own
+
+## [0.1.2] - 2026-12-09
+
+- Packaging only
+
+## [0.1.1] - 2026-12-09
+
+- Packaging only
+
+## [0.1.0] - 2026-12-09
+
+- First release on npm: the board with backlog, runs in worktrees, human gates, merge and PR/MR delivery, the pi extension, and the example workflows

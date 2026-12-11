@@ -1,0 +1,16 @@
+name: Idea or feature request
+description: Something pi-fab should do, or do differently
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The situation and what gets in your way today, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How it could work on the board, in a workflow or from pi. Optional.
