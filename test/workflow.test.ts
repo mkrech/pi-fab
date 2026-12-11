@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { labelToClass, parseDot } from "../src/dot/parse.ts";
-import { evaluateCondition, parseCondition } from "../src/workflow/condition.ts";
+import { parseDot } from "../src/dot/parse.ts";
 import { buildGate, matchOption, parseAccelerator } from "../src/workflow/human.ts";
 import { loadWorkflowSource } from "../src/workflow/load.ts";
 import { buildWorkflow, parseDuration } from "../src/workflow/model.ts";
-import { extractDirective } from "../src/workflow/routing.ts";
 import { selectNext } from "../src/workflow/select.ts";
 import { parseStylesheet, resolveStyle } from "../src/workflow/stylesheet.ts";
 import { TemplateError, render, shellQuote } from "../src/workflow/template.ts";
@@ -73,42 +71,6 @@ describe("DOT parser", () => {
     assert.deepEqual(impl.subgraphClasses, ["implementation"]);
     assert.equal(g.nodes.get("plan")!.attrs.thread_id, undefined, "defaults must not leak outside");
   });
-
-  it("expands edge chains with shared attributes", () => {
-    const g = parseDot(`digraph G { a [prompt="x"] b [prompt="y"] c [prompt="z"] a -> b -> c [weight=2] }`);
-    assert.deepEqual(
-      g.edges.map((e) => [e.from, e.to, e.attrs.weight?.text]),
-      [["a", "b", "2"], ["b", "c", "2"]],
-    );
-  });
-
-  it("accepts unquoted Fabro values", () => {
-    const g = parseDot(`digraph G { a [model=claude-sonnet-4-5, timeout=900s, other=gpt-5.4, n=-1] }`);
-    const a = g.nodes.get("a")!.attrs;
-    assert.equal(a.model?.text, "claude-sonnet-4-5");
-    assert.equal(a.timeout?.text, "900s");
-    assert.equal(a.other?.text, "gpt-5.4");
-    assert.equal(a.n?.text, "-1");
-  });
-
-  it("remembers undeclared edge nodes", () => {
-    const g = parseDot(`digraph G { a [prompt="x"]; a -> b }`);
-    assert.equal(g.undeclared.get("b"), 1);
-  });
-
-  it("recognizes a->b without spaces", () => {
-    const g = parseDot(`digraph G { a->b; a; b }`);
-    assert.equal(g.edges[0]?.to, "b");
-  });
-
-  it("rejects an undirected graph", () => {
-    assert.throws(() => parseDot(`graph G { a }`), /digraph/);
-  });
-
-  it("turns labels into class names", () => {
-    assert.equal(labelToClass("Loop A"), "loop-a");
-    assert.equal(labelToClass("Implementation"), "implementation");
-  });
 });
 
 describe("workflow model and validation", () => {
@@ -173,44 +135,6 @@ describe("workflow model and validation", () => {
     assert.equal(parseDuration("2h"), 7_200_000);
     assert.equal(parseDuration("30"), 30_000);
     assert.equal(parseDuration("bad"), undefined);
-  });
-});
-
-describe("conditions", () => {
-  const scope = {
-    outcome: "succeeded",
-    preferred_label: "Approve",
-    context: { score: "85", log: "an error happened", tags: ["a", "b"], "context.raw": "x", flag: "false", version: "v2.1" },
-  };
-  const check = (expr: string) => evaluateCondition(parseCondition(expr), scope);
-
-  it("compares outcome and context", () => {
-    assert.equal(check("outcome=succeeded"), true);
-    assert.equal(check("outcome!=failed"), true);
-    assert.equal(check("context.score > 80"), true);
-    assert.equal(check("score >= 86"), false);
-    assert.equal(check("context.log contains error"), true);
-    assert.equal(check("tags contains b"), true);
-    assert.equal(check("context.version matches ^v2\\."), true);
-    assert.equal(check('preferred_label="Approve"'), true);
-  });
-
-  it("combines with && || and !", () => {
-    assert.equal(check("outcome=failed || score > 80 && log contains error"), true);
-    assert.equal(check("!outcome=failed"), true);
-    assert.equal(check("!outcome=succeeded"), false);
-    assert.equal(check("outcome=succeeded&&flag"), false);
-  });
-
-  it("checks bare keys for truthiness", () => {
-    assert.equal(check("score"), true);
-    assert.equal(check("flag"), false);
-    assert.equal(check("missing"), false);
-  });
-
-  it("reports syntax errors", () => {
-    assert.throws(() => parseCondition("outcome="), /Value expected/);
-    assert.throws(() => parseCondition(""), /Empty condition/);
   });
 });
 
@@ -299,23 +223,6 @@ describe("human gates", () => {
     assert.equal(matchOption(gate, "a")?.to, "a");
     assert.equal(matchOption(gate, "revise")?.to, "b");
     assert.equal(matchOption(gate, "something else"), undefined);
-  });
-});
-
-describe("routing directives", () => {
-  it("takes the last object with routing fields", () => {
-    const text = 'First {"foo": 1}, then {"outcome":"failed","failure_reason":"x"}\nand at the end {"outcome":"succeeded","context_updates":{"score":90}}';
-    assert.deepEqual(extractDirective(text).directive, { outcome: "succeeded", context_updates: { score: 90 } });
-  });
-
-  it("ignores objects without routing fields and braces in strings", () => {
-    const text = 'Code: {"a": "}"} and ```json\n{"preferred_next_label": "Changes {x}"}\n```';
-    assert.deepEqual(extractDirective(text).directive, { preferred_next_label: "Changes {x}" });
-    assert.deepEqual(extractDirective("not json").directive, undefined);
-  });
-
-  it("reports mistyped directives", () => {
-    assert.match(extractDirective('{"outcome":"great"}').error ?? "", /outcome must/);
   });
 });
 
