@@ -4,6 +4,10 @@ What changed in each release of pi-fab. pi shows the entries newer than your ins
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-11
+
+- Docs: the README describes the daemon: runs keep going when the board closes, `pi-fab status` and `pi-fab stop`, pi without an open board, and what its control socket allows
+
 ## [0.6.0] - 2026-12-11
 
 - Added: the runs of a repo live in a daemon. `pi-fab` starts it on demand and connects; `q` or closing the terminal only closes the board, and the runs keep going. `Q` on the board or `pi-fab stop` stops it (active runs are saved as interrupted), `pi-fab status` shows it, `pi-fab serve` runs it in the foreground. It logs to `.board/daemon.log` and stops after 10 idle minutes (`PI_FAB_IDLE_MINUTES`). `--no-daemon` (or `PI_FAB_DAEMON=0`) keeps the runs in the board's process as before
