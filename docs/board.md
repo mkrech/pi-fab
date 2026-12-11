@@ -47,7 +47,7 @@ Runs started from the same base branch may change the same files, e.g. tickets 0
 
 ## Runs in the background
 
-The runs of a repo live in its daemon, not in the board. `pi-fab` starts the daemon when none runs for the repo and connects to it; `q` or closing the terminal only closes the board, and the runs keep going. `pi-fab` opens them again, also in a second terminal at the same time. The [pi extension](control-from-pi.md) talks to the same daemon, so gates can be answered from pi while no board is open.
+The runs of a repo live in its daemon, not in the board. `pi-fab` starts the daemon when none runs for the repo and connects to it; `q` or closing the terminal only closes the board, and the runs keep going. `pi-fab` opens them again, also in a second terminal at the same time. The [pi extension](control-from-pi.md) talks to the same daemon, so gates can be answered from pi while no board is open; in a repo with `.board/` it starts the daemon itself when needed.
 
 | Command | Effect |
 |---|---|

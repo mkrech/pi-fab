@@ -1,17 +1,20 @@
 // The pi extension against real control servers, loaded with a stand-in for pi's ExtensionAPI.
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import extension from "../extension/pi-fab.ts";
 import { RunManager } from "../src/board/manager.ts";
+import { BoardClient } from "../src/control/client.ts";
 import { socketPath } from "../src/control/protocol.ts";
+import { boardRunning } from "../src/control/start.ts";
 import { type ControlServer, startControlServer } from "../src/control/server.ts";
 
 interface Tool {
-  execute(id: string, params: Record<string, unknown>): Promise<{ content: { type: string; text: string }[] }>;
+  execute(id: string, params: Record<string, unknown>, signal?: unknown, onUpdate?: unknown, ctx?: unknown): Promise<{ content: { type: string; text: string }[] }>;
 }
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-fab-ext-")));
@@ -98,5 +101,69 @@ describe("pi extension", () => {
 
   it("names the running boards when board matches none", async () => {
     await assert.rejects(text("board_answer", { run: "abc123", choice: "A", board: "nope" }), /No running pi-fab matches "nope"\. Running: .*work\/app/);
+  });
+});
+
+describe("pi extension starts the daemon of pi's repo", () => {
+  const env = { idle: process.env.PI_FAB_IDLE_MINUTES, pi: process.env.PI_FAB_PI, autostart: process.env.PI_FAB_AUTOSTART };
+  const started: string[] = [];
+  before(() => {
+    // the daemon inherits these: no idle stop during the test, no real pi for its model check
+    process.env.PI_FAB_IDLE_MINUTES = "0";
+    process.env.PI_FAB_PI = "false";
+  });
+  after(async () => {
+    for (const repo of started) {
+      const client = await BoardClient.connect(socketPath(repo, sockets));
+      const closed = new Promise<void>((resolve) => client.onClose(resolve));
+      await client.request("shutdown");
+      await closed;
+    }
+    for (const [key, value] of [["PI_FAB_IDLE_MINUTES", env.idle], ["PI_FAB_PI", env.pi], ["PI_FAB_AUTOSTART", env.autostart]] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  /** A git repo under root; with .board/ when set up for pi-fab */
+  const gitRepo = (name: string, board: boolean) => {
+    const repo = join(root, name);
+    mkdirSync(join(repo, "src"), { recursive: true });
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+    if (board) mkdirSync(join(repo, ".board"));
+    return repo;
+  };
+  const ctx = (cwd: string, notes: string[]) => ({ cwd, hasUI: true, ui: { notify: (m: string) => notes.push(m) } });
+
+  it("starts it once for board_status in a repo set up for pi-fab, from a subdirectory too", { timeout: 30_000 }, async () => {
+    const repo = gitRepo("calc", true);
+    const notes: string[] = [];
+    const first = (await tools.board_status!.execute("t", {}, undefined, undefined, ctx(join(repo, "src"), notes))).content[0]!.text;
+    started.push(repo);
+    assert.match(first, new RegExp(`Started the pi-fab daemon for ${repo}`));
+    assert.match(first, /pi-fab calc/);
+    assert.deepEqual(notes, [`pi-fab: started the daemon for ${repo}`]);
+    assert.equal(await boardRunning(repo), true);
+
+    const again = (await tools.board_status!.execute("t", {}, undefined, undefined, ctx(repo, notes))).content[0]!.text;
+    assert.doesNotMatch(again, /Started the pi-fab daemon/);
+    assert.equal(notes.length, 1);
+  });
+
+  it("starts nothing in a repo without .board, for another board named, or with PI_FAB_AUTOSTART=0", { timeout: 30_000 }, async () => {
+    const plain = gitRepo("plain", false);
+    const named = gitRepo("named", true);
+    const notes: string[] = [];
+    await tools.board_status!.execute("t", {}, undefined, undefined, ctx(plain, notes));
+    await tools.board_status!.execute("t", { board: "work/app" }, undefined, undefined, ctx(named, notes));
+    process.env.PI_FAB_AUTOSTART = "0";
+    try {
+      await tools.board_status!.execute("t", {}, undefined, undefined, ctx(named, notes));
+    } finally {
+      delete process.env.PI_FAB_AUTOSTART;
+    }
+    assert.deepEqual(notes, []);
+    assert.equal(await boardRunning(plain), false);
+    assert.equal(await boardRunning(named), false);
   });
 });

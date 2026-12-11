@@ -1,11 +1,8 @@
 #!/usr/bin/env node
 // pi-fab: Kanban TUI that runs workflows (DOT graphs) with the pi coding agent.
 
-import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
-import { dirname, join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { join, resolve } from "node:path";
 import { ProcessTerminal, TuiAltScreen, VStack } from "@earendil-works/pi-tui";
 import { Backlog } from "../src/board/backlog.ts";
 import type { Board } from "../src/board/board.ts";
@@ -15,6 +12,7 @@ import { PROJECT_STACKS, type ProjectStack, type Prompter, setupRepo } from "../
 import { BoardClient } from "../src/control/client.ts";
 import { socketPath } from "../src/control/protocol.ts";
 import { RemoteBoard } from "../src/control/remote-board.ts";
+import { type StartOptions, startDaemonProcess } from "../src/control/start.ts";
 import { type ControlServer, startControlServer } from "../src/control/server.ts";
 import { DEFAULT_IDLE_MS, startDaemon } from "../src/daemon.ts";
 import { createDemoManager } from "../src/demo.ts";
@@ -249,53 +247,16 @@ function runRemoteTui(board: RemoteBoard): void {
 
 const notListening = (err: unknown) => ["ENOENT", "ECONNREFUSED"].includes((err as NodeJS.ErrnoException).code ?? "");
 
-function tail(file: string, lines: number): string {
-  try {
-    return readFileSync(file, "utf8").trimEnd().split("\n").slice(-lines).join("\n");
-  } catch {
-    return "(no log)";
-  }
-}
-
 /** Connect to the repo's daemon; start it first if none is running */
-async function connectDaemon(repo: string, options: { piCommand?: string; worktreeDir?: string }): Promise<RemoteBoard> {
-  const path = socketPath(repo);
-  const connect = () => RemoteBoard.connect(path, { version: VERSION });
+async function connectDaemon(repo: string, options: StartOptions): Promise<RemoteBoard> {
+  const connect = () => RemoteBoard.connect(socketPath(repo), { version: VERSION });
   try {
     return await connect();
   } catch (err) {
     if (!notListening(err)) throw err;
   }
-  const logFile = join(repo, BOARD_DIR, "daemon.log");
-  mkdirSync(dirname(logFile), { recursive: true });
-  const out = openSync(logFile, "a");
-  const args = [
-    ...process.execArgv,
-    process.argv[1]!,
-    "serve",
-    repo,
-    ...(options.piCommand ? ["--pi", options.piCommand] : []),
-    ...(options.worktreeDir ? ["--worktrees", options.worktreeDir] : []),
-  ];
-  // its own session: closing this terminal does not end it, nor the pi processes it starts
-  const child = spawn(process.execPath, args, { cwd: repo, detached: true, stdio: ["ignore", out, out] });
-  closeSync(out);
-  let exitCode: number | null | undefined;
-  child.once("exit", (code) => (exitCode = code));
-  child.unref();
-  const deadline = Date.now() + 15_000;
-  for (;;) {
-    await delay(150);
-    try {
-      return await connect();
-    } catch (err) {
-      if (!notListening(err)) throw err;
-      if (exitCode !== undefined || Date.now() > deadline) {
-        const why = exitCode !== undefined ? `it exited with code ${exitCode}` : "no answer within 15 s";
-        throw new Error(`The pi-fab daemon did not start (${why}). Last lines of ${logFile}:\n${tail(logFile, 10)}`);
-      }
-    }
-  }
+  await startDaemonProcess(repo, options);
+  return connect();
 }
 
 /** pi-fab serve: the daemon in the foreground, until stop, SIGTERM, ^C or idle */
