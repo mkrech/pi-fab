@@ -8,11 +8,22 @@ Fabro describes its model as a *dark software factory*: humans define specs, gat
 
 ## pi-fab as a server
 
-Done in 0.6 as one daemon per repo (`src/daemon.ts`, `src/control/remote-board.ts`). Before, the runs lived in the process of the TUI: if you quit pi-fab, the pi processes ended too. Still open from this section: one board across several repos, notifications for gates while no board is open, a web view.
+Done in 0.6 as one daemon per repo (`src/daemon.ts`, `src/control/remote-board.ts`). Before, the runs lived in the process of the TUI: if you quit pi-fab, the pi processes ended too. Still open from this section: one board across several repos, notifications for gates while neither a board nor pi is open, a web view.
 
-### Stopgap (without code changes)
+### Working on another machine (devbox)
 
-Run pi-fab in a herdr pane. The pane processes belong to the herdr server, not the terminal window; runs therefore keep running when the herdr UI is closed, and are back on the next `herdr`.
+Ways to use pi-fab on a devbox from a laptop, as of 0.6:
+
+| Way | State |
+|---|---|
+| `ssh -t devbox 'cd ~/code/app && pi-fab'` | works: the runs belong to the devbox's daemon, so a dropped connection or a closed laptop does not end them; the same command reconnects |
+| herdr server on the devbox, herdr client on the laptop (see [below](#idea-herdr-as-server-operate-the-board-from-the-client)) | the recommended way: board and pi side by side on the devbox, the panes stay as they are; not yet tested |
+| pi on the laptop, the devbox daemon's socket forwarded (`ssh -N -L ~/.pi-fab/boards/devbox-app.sock:<socket on the devbox> devbox`) | should work: the pi extension asks the daemon for everything (runs, gates, backlog, tickets); it cannot start the daemon there; not yet tested |
+| the board on the laptop, the socket forwarded | not supported: the board reads the backlog and the workflows from the repo's files and writes new tickets there, and those are on the devbox. It would need the daemon to serve them, the same pi-fab version on both machines and a command that opens the tunnel; not worth it while the ways above cover the need |
+
+### pi-fab in a herdr pane
+
+Run pi-fab in a herdr pane. Since 0.6 the runs keep going without it (they belong to the daemon), but the pane keeps the board itself open: it is back with its view on the next `herdr`, and herdr's agent list shows its status.
 
 Simple: open a tab or pane in herdr and start it there:
 
@@ -35,7 +46,7 @@ Advantages over tmux:
 
 Check the exact syntax against `herdr --help` or `herdr pane` of the installed version.
 
-Limits: the board is still a single TUI; multiple independent clients or a web view only come with the server.
+Limits: the board is a TUI; a web view would need a server of its own.
 
 ### Idea: herdr as server, operate the board from the client
 
@@ -55,17 +66,17 @@ Advantages:
 
 - usable immediately, no programming
 - access via SSH, no own API with token
-- runs keep running when the laptop is closed
-- pi, pier and board in the same workspace on A
+- runs keep running when the laptop is closed (they belong to the daemon on A, not to the pane)
+- pi, pier and board in the same workspace on A; pi there reaches the daemon directly, announces its gates and starts it when needed
+- the board reports its state to the terminal it runs in, herdr: gates should show as "needs you" in the client's agent list (depends on herdr passing the panes' status on; not yet tested)
 
 Limits:
 
-- screen access only: no web view, no notifications for open gates, no board across multiple repos
-- still only one pi-fab per repo (multiple herdr clients on the same pane are fine)
+- screen access only: no web view, no board across multiple repos
 - the herdr server must run on A, compatible herdr versions on both sides; setup per `herdr machine --help` (not yet tested)
 - machine A must be approved for internal repos
 
-So this is the way for now; the own daemon below only pays off for a web view, notifications or multiple repos.
+With the daemon of 0.6 this is the recommended way to work on a devbox; see [Working on another machine](#working-on-another-machine-devbox) for the others.
 
 ### Idea: show pi-fab as an agent in herdr
 
@@ -99,7 +110,9 @@ Your state: `herdr integration status` reports the pi integration as not install
 
 Fallback without herdr: set the window title via OSC, e.g. `pi-fab · 1 running · 1 waiting`.
 
-### Idea: daemon and TUI as client
+### Daemon and TUI as client (done in 0.6)
+
+Decided and built: one daemon per repo (`pi-fab serve`, started on demand). The daemon owns the runs; the board asks it for their state and sends it every action, but still reads the backlog and the workflows from the repo's files, which is why a board on another machine is not supported. Gates while no board is open: the pi extension announces them, and starts the daemon of its repo when needed. What follows is the idea as it was written before.
 
 | Part | Task |
 |---|---|
