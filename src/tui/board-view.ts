@@ -164,6 +164,12 @@ function frame(lines: string[], column: BoardColumn, width: number, selected: bo
   return boxed;
 }
 
+/** The line between the open and the done tickets of the backlog */
+function doneSeparator(width: number): string {
+  const label = " done ";
+  return c.darkGray(fit(`──${label}${"─".repeat(Math.max(0, width - 2 - label.length))}`, width));
+}
+
 export function visibleColumnRange(width: number, selectedColumn: number, total = BOARD_COLUMNS.length): [number, number] {
   const count = Math.max(1, Math.min(total, Math.floor(width / MIN_COLUMN_WIDTH)));
   let start = Math.max(0, selectedColumn - Math.floor(count / 2));
@@ -206,12 +212,15 @@ export function renderBoard(model: BoardModel, width: number, height: number): s
     const header = `${color("●")} ${isSelectedCol ? c.bold(c.white(col.title)) : c.white(col.title)} ${count}`;
     const lines = [fit(` ${header}`, colWidth)];
     const selIndex = items.findIndex((r) => r.id === model.selectedId);
-    const heights = items.map((item) => cardHeight(item as RunState | Ticket, col.id));
+    // in the backlog a line "── done ──" stands above the first done ticket and counts with its card
+    const firstDone = col.id === "backlog" ? (items as Ticket[]).findIndex(isDone) : -1;
+    const heights = items.map((item, i) => cardHeight(item as RunState | Ticket, col.id) + (i === firstDone ? 1 : 0));
     const [offset, end] = cardWindow(heights, selIndex, bodyHeight - 1);
     if (offset > 0) lines[0] = spread(lines[0]!, c.darkGray(`↑${offset} `), colWidth);
     const visible = items.slice(offset, end);
-    for (const item of visible) {
+    for (const [i, item] of visible.entries()) {
       const selected = item.id === model.selectedId;
+      if (offset + i === firstDone) lines.push(doneSeparator(colWidth));
       lines.push(
         ...(col.id === "backlog"
           ? renderTicketCard(item as Ticket, colWidth, selected, runForTicket(item as Ticket, model.runs))

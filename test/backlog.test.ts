@@ -249,6 +249,8 @@ describe("flat cards for done tickets", () => {
     assert.match(lines[status + 1]!, /Add and subtract/);
     assert.match(lines[status + 2]!, /^└/, "the frame closes right after the title");
     assert.match(lines[status - 1]!, /^┌/);
+    assert.match(lines[status - 2]!, /^── done ─+/, "a line separates the done tickets from the open ones");
+    assert.equal(lines.filter((l) => /^── done/.test(l)).length, 1, "only one separator");
   });
 
   it("fits cards of different heights into a column and keeps the selected one whole", () => {
