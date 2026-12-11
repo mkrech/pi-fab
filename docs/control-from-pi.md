@@ -1,6 +1,6 @@
 # Control from pi
 
-The runs of a repo can be read and answered from any pi session on the same machine, for example with the board in an upper pane and pi below it. pi talks to the repo's daemon, so this works while no board is open too, as long as the daemon runs (see [Runs in the background](board.md#runs-in-the-background)). The package includes a pi extension for this:
+The runs of a repo can be read and answered from any pi session on the same machine, for example with the board in an upper pane and pi below it. pi talks to the repo's daemon, so this works while no board is open too (see [Runs in the background](board.md#runs-in-the-background)). When pi runs in a repo set up for pi-fab (it has `.board/`) whose daemon is not running, `board_status`, `/board`, `board_start_ticket` and `board_create_ticket` start it first and say so; like opening the board, that checks the workflows' models once. `PI_FAB_AUTOSTART=0` turns this off. Other repos' daemons are not started from pi: open their board once, or run `pi-fab serve`. The package includes a pi extension for this:
 
 ```bash
 pi install npm:pi-fab        # once, user-wide (from a checkout: pi install ./pi-fab; to try it: pi -e ./pi-fab/extension/pi-fab.ts)

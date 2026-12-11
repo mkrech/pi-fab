@@ -5,14 +5,18 @@
 //   /board              command: the same overview as board_status, one line per run and ticket
 // While the session runs, the footer shows the boards' state, and every new question is announced.
 // Boards are found through their control sockets (src/control/), so any pi-fab started anywhere
-// on this machine is reachable.
+// on this machine is reachable. When pi runs in a repo set up for pi-fab (it has .board/) whose
+// daemon is not running, board_status, /board, board_start_ticket and board_create_ticket start
+// it first (PI_FAB_AUTOSTART=0 turns that off).
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
 import { Type } from "typebox";
 import { BoardClient, type FoundBoard, findBoards } from "../src/control/client.ts";
 import { type BoardInfo, type RunSummary, type TicketSummary, boardLabels, matchesBoard, socketDir } from "../src/control/protocol.ts";
+import { startDaemonProcess } from "../src/control/start.ts";
+import { repoRoot } from "../src/exec/git.ts";
 
 const SCAN_INTERVAL_MS = 3000;
 const STATUS_KEY = "pi-fab";
@@ -115,9 +119,45 @@ async function backlogOf(client: BoardClient): Promise<TicketSummary[]> {
 
 const NO_BOARD = "No pi-fab is running. Start one in another terminal: pi-fab <repo> (or pi-fab --demo).";
 
-/** The running boards with their names, narrowed to the ones matching query (if given) */
-async function boardsWithLabels(query?: string): Promise<{ boards: (FoundBoard & { label: string })[]; error?: string }> {
-  const found = await findBoards();
+/** Where pi runs, to start the daemon of its repo when needed; with notify, the user hears of it */
+interface Here {
+  cwd: string;
+  notify?: (message: string) => void;
+}
+
+/**
+ * The repo pi runs in, when it is set up for pi-fab (has .board/), no board serves it and the
+ * query (if any) names it: start its daemon. Returns the repo when it started one.
+ */
+async function startDaemonHere(here: Here | undefined, found: readonly FoundBoard[], query?: string): Promise<string | undefined> {
+  if (!here || process.env.PI_FAB_AUTOSTART === "0") return undefined;
+  let repo: string;
+  try {
+    repo = await repoRoot(here.cwd);
+  } catch {
+    return undefined;
+  }
+  if (!existsSync(join(repo, ".board")) || found.some((b) => b.info.repo === repo)) return undefined;
+  const name = basename(repo);
+  if (query && !matchesBoard({ repo, repoName: name } as BoardInfo, name, query)) return undefined;
+  await startDaemonProcess(repo);
+  here.notify?.(`pi-fab: started the daemon for ${repo}`);
+  return repo;
+}
+
+/**
+ * The running boards with their names, narrowed to the ones matching query (if given). With
+ * here, the daemon of pi's repo is started first if it is not running (see startDaemonHere).
+ */
+async function boardsWithLabels(query?: string, here?: Here): Promise<{ boards: (FoundBoard & { label: string })[]; error?: string; started?: string }> {
+  let found = await findBoards();
+  const started = await startDaemonHere(here, found, query);
+  if (started) found = await findBoards();
+  const result = await labelled(found, query);
+  return started ? { ...result, started } : result;
+}
+
+async function labelled(found: FoundBoard[], query?: string): Promise<{ boards: (FoundBoard & { label: string })[]; error?: string }> {
   if (found.length === 0) return { boards: [], error: NO_BOARD };
   const labels = boardLabels(found.map((b) => b.info));
   const all = found.map((b) => ({ ...b, label: labels.get(b.info.repo) ?? b.info.repoName }));
@@ -129,6 +169,14 @@ async function boardsWithLabels(query?: string): Promise<{ boards: (FoundBoard &
   if (boards.length > 0) return { boards };
   return { boards, error: `No running pi-fab matches "${query}". Running: ${all.map((b) => b.label).join(", ")}` };
 }
+
+/** Where a tool or command runs; the tests call tools without a context */
+function hereOf(ctx: ExtensionContext | undefined): Here | undefined {
+  if (!ctx?.cwd) return undefined;
+  return { cwd: ctx.cwd, ...(ctx.hasUI ? { notify: (m: string) => ctx.ui.notify(m, "info") } : {}) };
+}
+
+const startedNote = (repo: string | undefined) => (repo ? ` (started the pi-fab daemon for ${repo} first)` : "");
 
 export default function (pi: ExtensionAPI) {
   // pi sessions started by pi-fab itself (the agents of a run) must not control the board
@@ -236,9 +284,10 @@ export default function (pi: ExtensionAPI) {
 
   // ---------------------------------------------------------------- Overview
 
-  async function overview(boardQuery?: string, run?: string, compact = false): Promise<string> {
-    const { boards, error } = await boardsWithLabels(boardQuery);
-    if (error) return error;
+  async function overview(boardQuery?: string, run?: string, compact = false, here?: Here): Promise<string> {
+    const { boards, error, started } = await boardsWithLabels(boardQuery, here);
+    const note = started ? `Started the pi-fab daemon for ${started}; it stops after 10 minutes without a run and without an open board.\n\n` : "";
+    if (error) return note + error;
     const parts = await Promise.all(
       boards.map(async (b) => {
         try {
@@ -251,7 +300,7 @@ export default function (pi: ExtensionAPI) {
       }),
     );
     const text = parts.filter((p) => p !== undefined).join("\n\n");
-    return text || `No run #${run} on the running boards.`;
+    return note + (text || `No run #${run} on the running boards.`);
   }
 
   pi.registerTool({
@@ -271,10 +320,11 @@ export default function (pi: ExtensionAPI) {
       run: Type.Optional(Type.String({ description: "Run id (e.g. a3d7d8) to show one run in full" })),
       ticket: Type.Optional(Type.String({ description: "Ticket id (calc/03), number (03) or path to read one ticket in full" })),
     }),
-    async execute(_id, params) {
-      if (params.ticket) return { content: [{ type: "text", text: await ticketText(params.ticket, params.board) }], details: undefined };
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const here = hereOf(ctx);
+      if (params.ticket) return { content: [{ type: "text", text: await ticketText(params.ticket, params.board, here) }], details: undefined };
       const run = params.run?.replace(/^#/, "");
-      return { content: [{ type: "text", text: await overview(params.board, run) }], details: undefined };
+      return { content: [{ type: "text", text: await overview(params.board, run, false, here) }], details: undefined };
     },
   });
 
@@ -340,8 +390,12 @@ export default function (pi: ExtensionAPI) {
   });
 
   /** The board that has the ticket, and the ticket; refuses when several boards have it */
-  async function findTicketBoard(query: string, boardQuery?: string): Promise<{ board: FoundBoard & { label: string }; ticket: TicketSummary }> {
-    const { boards, error } = await boardsWithLabels(boardQuery);
+  async function findTicketBoard(
+    query: string,
+    boardQuery?: string,
+    here?: Here,
+  ): Promise<{ board: FoundBoard & { label: string }; ticket: TicketSummary; started?: string }> {
+    const { boards, error, started } = await boardsWithLabels(boardQuery, here);
     if (error) throw new Error(error);
     const hits = (
       await Promise.all(
@@ -359,11 +413,11 @@ export default function (pi: ExtensionAPI) {
     if (hits.length > 1) {
       throw new Error(`Ticket ${query} exists on several boards: ${hits.map((h) => `${h.board.label} (${h.ticket.id} ${h.ticket.title})`).join(", ")}. Ask the user which one and pass it as board.`);
     }
-    return hits[0]!;
+    return started ? { ...hits[0]!, started } : hits[0]!;
   }
 
-  async function ticketText(query: string, boardQuery?: string): Promise<string> {
-    const { board, ticket } = await findTicketBoard(query, boardQuery);
+  async function ticketText(query: string, boardQuery?: string, here?: Here): Promise<string> {
+    const { board, ticket } = await findTicketBoard(query, boardQuery, here);
     const head = [`pi-fab ${board.label} · ${formatTicket(ticket).trim()}`, `  file: ${ticket.path}`];
     if (ticket.startBlocker) head.push(`  cannot start: ${ticket.startBlocker}`);
     return `${head.join("\n")}\n\n${ticket.text ?? ""}`;
@@ -388,24 +442,26 @@ export default function (pi: ExtensionAPI) {
       ),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
-      const { board, ticket } = await findTicketBoard(params.ticket, params.board);
+      const { board, ticket, started } = await findTicketBoard(params.ticket, params.board, hereOf(ctx));
       if (ticket.startBlocker) throw new Error(ticket.startBlocker);
       // starting a run costs tokens and changes a worktree: the person decides, not the model
       if (!ctx.hasUI) throw new Error("Starting a ticket needs the user's confirmation, and this pi session has no UI");
       const ok = await ctx.ui.confirm("Start ticket?", `${board.label}: ${ticket.id} ${ticket.title}\nWorkflow implement-ticket in a new worktree. You merge the result on the board.`);
       if (!ok) return { content: [{ type: "text", text: `The user declined to start ${ticket.id}.` }], details: undefined };
       const { run } = await withClient(board, (c) => c.startTicket(ticket.id));
-      return { content: [{ type: "text", text: `Started run #${run.id} for ticket ${ticket.id} (${ticket.title}) on ${board.label}.` }], details: undefined };
+      return { content: [{ type: "text", text: `Started run #${run.id} for ticket ${ticket.id} (${ticket.title}) on ${board.label}${startedNote(started)}.` }], details: undefined };
     },
   });
 
   /** The board a new ticket goes to: the one named, the only one running, or the one pi runs in */
-  async function boardForNewTicket(boardQuery: string | undefined, cwd: string): Promise<FoundBoard & { label: string }> {
-    const { boards, error } = await boardsWithLabels(boardQuery);
+  async function boardForNewTicket(boardQuery: string | undefined, ctx: ExtensionContext): Promise<FoundBoard & { label: string; started?: string }> {
+    const { boards, error, started } = await boardsWithLabels(boardQuery, hereOf(ctx));
     if (error) throw new Error(error);
-    if (boards.length === 1) return boards[0]!;
+    const cwd = ctx.cwd;
+    const pick = (b: FoundBoard & { label: string }) => (started ? { ...b, started } : b);
+    if (boards.length === 1) return pick(boards[0]!);
     const here = boards.filter((b) => cwd === b.info.repo || cwd.startsWith(`${b.info.repo}/`));
-    if (here.length === 1) return here[0]!;
+    if (here.length === 1) return pick(here[0]!);
     throw new Error(`Several pi-fab boards are running: ${boards.map((b) => b.label).join(", ")}. Ask the user which one and pass it as board.`);
   }
 
@@ -438,7 +494,7 @@ export default function (pi: ExtensionAPI) {
       ),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
-      const board = await boardForNewTicket(params.board, ctx.cwd);
+      const board = await boardForNewTicket(params.board, ctx);
       // a ticket is a commit in the person's repo: they decide, not the model
       if (!ctx.hasUI) throw new Error("Creating a ticket needs the user's confirmation, and this pi session has no UI");
       const lines = [
@@ -464,7 +520,7 @@ export default function (pi: ExtensionAPI) {
       const t = result.ticket;
       const state = t.startBlocker ? `cannot start yet: ${t.startBlocker}` : "ready to start";
       const commit = result.committed ? "committed" : `not committed: ${result.notCommittedReason}`;
-      const text = `Created ticket ${t.id} (${t.title}) on ${board.label}: ${t.path}, ${commit}; ${state}.`;
+      const text = `Created ticket ${t.id} (${t.title}) on ${board.label}${startedNote(board.started)}: ${t.path}, ${commit}; ${state}.`;
       return { content: [{ type: "text", text }], details: undefined };
     },
   });
@@ -472,7 +528,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerCommand("board", {
     description: "pi-fab: runs and open questions of the running boards",
     handler: async (args, ctx) => {
-      const text = await overview(args.trim() || undefined, undefined, true);
+      const text = await overview(args.trim() || undefined, undefined, true, hereOf(ctx));
       ctx.ui.notify(text, "info");
     },
   });
