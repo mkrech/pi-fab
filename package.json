@@ -1,6 +1,6 @@
 {
   "name": "pi-fab",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Terminal Kanban board that runs your tickets through pi coding-agent workflows: worktrees, human gates, PRs",
   "keywords": [
     "pi-package",
