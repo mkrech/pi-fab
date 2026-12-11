@@ -4,6 +4,9 @@ What changed in each release of pi-fab. pi shows the entries newer than your ins
 
 ## [Unreleased]
 
+## [0.5.7] - 2026-12-11
+
+- Fixed: a run cancelled right after a command started kept that command running until the SIGKILL 5 seconds later; the cancel now reaches it at once
 - CI on GitHub Actions: typecheck, tests and build on Node 22.18 and 24 for every push and pull request
 - `CONTRIBUTING.md`, templates for issues and pull requests, and this changelog in the npm package
 
