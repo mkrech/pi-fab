@@ -20,7 +20,7 @@ export const TICKET_WORKFLOW = "ImplementTicket";
 const MAX_TICKET_BYTES = 256 * 1024;
 const REFRESH_MS = 2000;
 /** Done tickets the backlog shows below the open ones, newest first; t on the board shows all */
-export const DONE_SHOWN = 5;
+export const DONE_SHOWN = 20;
 
 /** Status strings of the skills' triage roles and of /wayfinder */
 export const DONE_STATUSES: ReadonlySet<string> = new Set(["resolved", "done", "closed", "wontfix"]);

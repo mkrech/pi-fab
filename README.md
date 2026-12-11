@@ -124,7 +124,7 @@ Relative paths are relative to the repo; `--worktrees=<dir>` works too. A direct
 | `u` | update a finished run with its base branch: merge the base in, an agent resolves conflicts, checks and review run again, see [Updating a run](#updating-a-run) |
 | `p` | deliver a successfully finished run as a pull/merge request instead of `m`: push, open the request, wait for CI ⇄ fix CI; also tries a failed delivery again. See [Pull requests](#pull-and-merge-requests) |
 | `d` | discard a finished run (deletes worktree and branch); on a delivered run whose ticket is resolved: finish it (`✓ delivered`, see [Pull requests](#pull-and-merge-requests)) |
-| `t` in the backlog | show all done tickets, or only the last five again |
+| `t` in the backlog | show all done tickets, or only the last 20 again |
 | `x` | cancel a running run (worktree is kept) |
 | `/` | filter cards and tickets |
 | `r` | resume an interrupted or cancelled run at the current node |
@@ -219,7 +219,7 @@ The first column shows the repo's tickets: Markdown files in `.scratch/<feature>
 
 From pi, ask for a ticket in your own words ("add a ticket: pow command, depends on 02"): the tool `board_create_ticket` fills in title, what to build, acceptance criteria and blockers, shows the ticket for you to confirm, and the running board writes and commits it exactly as `n` does. Several dependent tickets are created in order, each naming the numbers of the earlier ones as blockers. Tickets from Matt Pocock's `/to-tickets` land in the same place; commit them before a run.
 
-Tickets with `Status: resolved`, `done`, `closed` or `wontfix` are done: they no longer block others and move to the bottom of the backlog below a line `── done ──`, on flat cards (number, status, title), dimmed with `✓ resolved` (`✗ wontfix`), the most recently committed first. The backlog shows the last five of them (header `Backlog 3 ✓5`: three open, five done shown); `t` shows all of them or the recent ones again. They can be read with `⏎`, not started. Ready tickets come first, then waiting ones, then blocked ones, each by feature and number. `⏎` shows a ticket as Markdown with its blockers, `/` filters tickets too. A card marked "not committed" is new or changed in the main checkout: runs work in worktrees and see only committed files, so commit tickets before working on them. The board reads the files again every two seconds.
+Tickets with `Status: resolved`, `done`, `closed` or `wontfix` are done: they no longer block others and move to the bottom of the backlog below a line `── done ──`, on flat cards (number, status, title), dimmed with `✓ resolved` (`✗ wontfix`), the most recently committed first. The backlog shows the last 20 of them (header `Backlog 3 ✓20`: three open, 20 done shown); `t` shows all of them or the recent ones again. They can be read with `⏎`, not started. Ready tickets come first, then waiting ones, then blocked ones, each by feature and number. `⏎` shows a ticket as Markdown with its blockers, `/` filters tickets too. A card marked "not committed" is new or changed in the main checkout: runs work in worktrees and see only committed files, so commit tickets before working on them. The board reads the files again every two seconds.
 
 ## From spec to code
 
