@@ -4,10 +4,13 @@ What changed in each release of pi-fab. pi shows the entries newer than your ins
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-11
+
 - Added: the runs of a repo live in a daemon. `pi-fab` starts it on demand and connects; `q` or closing the terminal only closes the board, and the runs keep going. `Q` on the board or `pi-fab stop` stops it (active runs are saved as interrupted), `pi-fab status` shows it, `pi-fab serve` runs it in the foreground. It logs to `.board/daemon.log` and stops after 10 idle minutes (`PI_FAB_IDLE_MINUTES`). `--no-daemon` (or `PI_FAB_DAEMON=0`) keeps the runs in the board's process as before
 - Added: the pi extension starts the daemon of the repo pi runs in (a repo with `.board/`) when `board_status`, `/board`, `board_start_ticket` or `board_create_ticket` need it; `PI_FAB_AUTOSTART=0` turns that off
 - Changed: control protocol 2; a second `pi-fab` on the same repo opens a second board instead of being refused
 - Docs: the condition language in `docs/workflows.md`, with how backslashes in quoted values are read
+- Upgrading: quit boards of 0.5 first (they hold the repo's lock), and update the pi extension too (`pi update`): older ones talk to the daemon but cannot start it
 
 ## [0.5.8] - 2026-12-11
 
