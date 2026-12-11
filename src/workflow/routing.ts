@@ -15,7 +15,12 @@ export interface RoutingDirective {
 
 const ROUTING_FIELDS = ["outcome", "preferred_next_label", "failure_reason", "suggested_next_ids", "context_updates"];
 
-/** All balanced {...} sections (strings are respected), in order of their end */
+/**
+ * All balanced {...} sections (strings are respected), in order of their end. A JSON string cannot
+ * contain a line break, so one inside a "string" means the quote was prose or tool output (`{
+ * expected near "foo`): the objects opened so far are dropped and the scan goes on after it,
+ * instead of reading the rest of the text, the directive included, as one string.
+ */
 export function findJsonObjects(text: string): string[] {
   const found: string[] = [];
   const stack: number[] = [];
@@ -24,7 +29,11 @@ export function findJsonObjects(text: string): string[] {
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (inString) {
-      if (escaped) escaped = false;
+      if (ch === "\n" || ch === "\r") {
+        inString = false;
+        escaped = false;
+        stack.length = 0;
+      } else if (escaped) escaped = false;
       else if (ch === "\\") escaped = true;
       else if (ch === '"') inString = false;
       continue;
