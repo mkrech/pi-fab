@@ -25,7 +25,8 @@ Keys, updating runs with their base branch, resuming after a restart, and the st
 | `f` | finish: stop after the running version (soft stop; `x` cancels immediately) |
 | `b` | change the time budget, absolute (`45m`) or relative (`+15m`) |
 | `c` | check the workflows' models again (after renewing a login; the board checks them once when it starts) |
-| `q` | quit; active runs are cancelled after confirmation and shown as "interrupted" on the next start |
+| `q` | close the board; the runs keep going in the repo's daemon (see [Runs in the background](#runs-in-the-background)) |
+| `Q` | stop the daemon; active runs are cancelled after confirmation and shown as "interrupted" on the next start |
 
 In the answer dialog, details, diff and ticket view: `⇧↑↓` and `ctrl+u/d` scroll half a page (`ctrl+u/d` not while typing a note), `PgUp`/`PgDn` a page; diff and ticket view also `space`/`b` and `g`/`G` (top/bottom). Agent responses (plans, reviews) show as Markdown; command output stays plain text.
 
@@ -44,9 +45,22 @@ Runs started from the same base branch may change the same files, e.g. tickets 0
 
 `u` (or `m` on such a run, which asks first) runs `lib/update.dot` in the run's worktree: merge the base in (a merge, not a rebase, so checkpoints and version tags stay), on conflicts an agent resolves them keeping both sides' behaviour (it reads the run's task and the commits that landed), a script checks that no conflict markers are left and commits the merge, then the checks with fix loop and a review that the run's change still works and nothing from the base was lost. The run goes back through Verify into Merge; `D` shows the diff including the merge, `m` merges it. If the update fails (e.g. the conflict could not be resolved in three rounds), the run fails with the merge left in its worktree: resolve it there by hand and `m`, or `u` again, which starts afresh. Runs with versions merge their last version as it was and are not updated; delivered runs are updated on the forge. The repo's `.board/workflows/lib/update.dot` overrides the bundled one.
 
+## Runs in the background
+
+The runs of a repo live in its daemon, not in the board. `pi-fab` starts the daemon when none runs for the repo and connects to it; `q` or closing the terminal only closes the board, and the runs keep going. `pi-fab` opens them again, also in a second terminal at the same time. The [pi extension](control-from-pi.md) talks to the same daemon, so gates can be answered from pi while no board is open.
+
+| Command | Effect |
+|---|---|
+| `pi-fab status [repo]` | is a daemon running, its version, PID and runs |
+| `pi-fab stop [repo]` or `Q` on the board | stop the daemon: active runs are saved as interrupted, resume them with `r` |
+| `pi-fab serve [repo]` | run the daemon in the foreground, e.g. in a herdr pane or under launchd (log on stderr) |
+| `pi-fab --no-daemon` | the runs live in the board's process and end when it quits, as before 0.6 (also `PI_FAB_DAEMON=0`) |
+
+The daemon logs to `.board/daemon.log` and stops by itself after 10 minutes without an active run and without an open board (`PI_FAB_IDLE_MINUTES`, `0` = never). After an update of pi-fab the board refuses a daemon of the old version: `pi-fab stop`, then `pi-fab`. The status for Herdr (below) comes from the board, so it shows only while a board is open.
+
 ## Resuming after a restart
 
-If pi-fab is quit or crashes while runs are active, it offers to resume them on the next start; individually, use `r` on the card (also for runs cancelled with `x`). It continues at the interrupted node, in the same worktree, with stored visits and context:
+If the daemon is stopped or crashes while runs are active, it offers to resume them on the next start; individually, use `r` on the card (also for runs cancelled with `x`). It continues at the interrupted node, in the same worktree, with stored visits and context:
 
 | Node | Resume |
 |---|---|
