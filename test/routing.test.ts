@@ -86,15 +86,20 @@ describe("extractDirective: where the JSON stands", () => {
     assert.deepEqual(extractDirective('Use a { to open a block.\n{"outcome":"succeeded"}').directive, { outcome: "succeeded" });
   });
 
-  it(
-    "finds the directive after a stray { followed by an odd number of quotes",
-    { todo: "known bug: the scanner treats everything after such a quote as one string" },
-    () => {
-      // e.g. a compiler line like:  error: '{' expected near "foo
-      const output = 'src/a.ts(3,1): error: { expected near "foo\n{"outcome":"failed","failure_reason":"build"}';
-      assert.deepEqual(extractDirective(output).directive, { outcome: "failed", failure_reason: "build" });
-    },
-  );
+  it("finds the directive after a stray { followed by an odd number of quotes", () => {
+    // e.g. a compiler line like:  error: '{' expected near "foo
+    const output = 'src/a.ts(3,1): error: { expected near "foo\n{"outcome":"failed","failure_reason":"build"}';
+    assert.deepEqual(extractDirective(output).directive, { outcome: "failed", failure_reason: "build" });
+    // the same in agent prose, with a pretty-printed directive and Windows line ends
+    const prose = 'Fixed the { in "parser.ts.\r\n\r\n{\r\n  "outcome": "succeeded",\r\n  "preferred_next_label": "Approve"\r\n}';
+    assert.deepEqual(extractDirective(prose).directive, { outcome: "succeeded", preferred_next_label: "Approve" });
+  });
+
+  it("a line break inside a string drops only the objects opened before it", () => {
+    assert.deepEqual(findJsonObjects('{"a": "x\n{"b":1}'), ['{"b":1}']);
+    // escaped line breaks (\n in JSON) are fine
+    assert.deepEqual(findJsonObjects(String.raw`{"msg":"two\nlines","outcome":"failed"}`), [String.raw`{"msg":"two\nlines","outcome":"failed"}`]);
+  });
 });
 
 describe("extractDirective: invalid and irrelevant JSON", () => {

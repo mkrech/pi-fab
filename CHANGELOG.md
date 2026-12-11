@@ -4,6 +4,9 @@ What changed in each release of pi-fab. pi shows the entries newer than your ins
 
 ## [Unreleased]
 
+- Fixed: a stray `{` followed by an unmatched `"` in an agent's answer or a command's output (a compiler error, say) hid the routing directive after it, so a command node with `output_schema="routing"` failed with "no routing directive"
+- Focused unit tests for the DOT parser, conditions, routing and validation
+
 ## [0.5.7] - 2026-12-11
 
 - Fixed: a run cancelled right after a command started kept that command running until the SIGKILL 5 seconds later; the cancel now reaches it at once
